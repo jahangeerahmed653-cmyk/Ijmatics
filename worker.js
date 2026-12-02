@@ -41,7 +41,7 @@ const MAX_RECIPIENTS_PER_TICK = 20;
 const RETRY_MINUTES = [1, 5, 15];
 
 // DO NOT CHANGE DURING TESTING.
-const CAMPAIGNS_PAUSED = true;
+const CAMPAIGNS_PAUSED = false;
 
 let cachedGoogleToken = null;
 let cachedGoogleTokenExpiry = 0;
