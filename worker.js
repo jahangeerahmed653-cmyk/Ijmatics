@@ -1,6 +1,4 @@
-from pathlib import Path
-
-worker = r'''/**
+/**
  * IJMATICS EMAIL CAMPAIGN WORKER
  * Cloudflare Workers — Firebase Firestore + Brevo
  *
@@ -51,7 +49,6 @@ let cachedGoogleTokenExpiry = 0;
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    // Kept outside try so the catch block can always report the failing stage.
     let currentStage = "request";
 
     if (request.method === "OPTIONS") {
@@ -101,6 +98,7 @@ export default {
         // This never creates a student campaign.
         if (body.action === "test") {
           currentStage = "brevo-configuration";
+
           if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) {
             return cors(json({
               error: "Brevo configuration is incomplete. Check the API key and verified sender."
@@ -123,6 +121,7 @@ export default {
           }
 
           currentStage = "brevo-send";
+
           const response = await fetch(BREVO_SEND_URL, {
             method: "POST",
             headers: {
@@ -145,6 +144,7 @@ export default {
           });
 
           currentStage = "brevo-response";
+
           const responseText = await response.text();
           let result = {};
 
@@ -181,7 +181,6 @@ export default {
             }, 503), request);
           }
 
-          // This branch remains disabled while CAMPAIGNS_PAUSED is true.
           return cors(json({
             error: "Student campaigns are disabled during testing."
           }, 503), request);
@@ -196,6 +195,7 @@ export default {
       if (url.pathname === "/unsubscribe") {
         if (request.method === "GET") {
           currentStage = "unsubscribe-token-verification";
+
           const uid = url.searchParams.get("uid") || "";
           const token = url.searchParams.get("token") || "";
 
@@ -217,6 +217,7 @@ export default {
 
         if (request.method === "POST") {
           currentStage = "unsubscribe-form";
+
           const form = await request.formData();
 
           const uid = String(form.get("uid") || "");
@@ -231,6 +232,7 @@ export default {
           }
 
           currentStage = "unsubscribe-firestore-update";
+
           await patchDocument(`users/${uid}`, {
             emailMarketingOptOut: true,
             emailUnsubscribed: true,
@@ -254,6 +256,7 @@ export default {
 
     } catch (error) {
       const status = Number(error?.status) || 500;
+
       const safeMessage = String(
         error?.message || "Unknown error"
       ).slice(0, 250);
@@ -848,8 +851,3 @@ async function batchCreateDocuments(items, env) {
     }
   }
 }
-'''
-
-path = Path("/mnt/data/worker.js")
-path.write_text(worker, encoding="utf-8")
-print(f"Created {path} ({len(worker):,} characters, {len(worker.splitlines()):,} lines)")
