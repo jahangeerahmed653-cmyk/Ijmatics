@@ -186,6 +186,7 @@ showPage = function (name) {
     return;
   }
   adminAccessShowPage(name);
+  
 };
 const adminAccessLogin = login;
 login = async function () {
@@ -193,3 +194,119 @@ login = async function () {
   refreshAdminNavigation();
   if (adminAccount()) showPage('admin-dashboard');
 };
+
+// IJMATICS — ADMIN-ONLY SINGLE EMAIL TEST
+(function addIjmaticsEmailTestControl() {
+  if (document.getElementById('ijmatics-email-test-card')) return;
+
+  const card = document.createElement('section');
+  card.id = 'ijmatics-email-test-card';
+  card.className = 'card';
+  card.style.marginTop = '12px';
+
+  const heading = document.createElement('h3');
+  heading.textContent = 'Email Configuration Test';
+
+  const description = document.createElement('p');
+  description.textContent =
+    'Send exactly one test email to jahangeerahmed653@gmail.com. No students will be contacted.';
+
+  const subject = document.createElement('input');
+  subject.id = 'ijmatics-test-subject';
+  subject.className = 'field';
+  subject.placeholder = 'Email subject';
+  subject.value = 'Ijmatics test email';
+  subject.maxLength = 150;
+
+  const message = document.createElement('textarea');
+  message.id = 'ijmatics-test-message';
+  message.className = 'field';
+  message.rows = 4;
+  message.value =
+    'This is a test email from Ijmatics. No students were contacted.';
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn';
+  button.textContent = 'Send One Test Email';
+
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+
+  button.onclick = async function () {
+    if (!requireAdmin()) return;
+
+    if (
+      !signedInUser ||
+      signedInUser.emailVerified !== true ||
+      (signedInUser.email || '').toLowerCase() !== ADMIN_EMAIL
+    ) {
+      status.textContent = 'Verified administrator login required.';
+      return;
+    }
+
+    if (!subject.value.trim() || !message.value.trim()) {
+      status.textContent = 'Enter both subject and message.';
+      return;
+    }
+
+    if (!confirm(
+      'Send exactly one test email to jahangeerahmed653@gmail.com?'
+    )) return;
+
+    button.disabled = true;
+    status.textContent = 'Sending test email request…';
+
+    try {
+      const token = await signedInUser.getIdToken();
+
+      const response = await fetch(
+        'https://ijmatics-email-scheduler.jahangeerahmedu.workers.dev/api/campaign',
+        {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + token,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            action: 'test',
+            subject: subject.value.trim(),
+            message: message.value.trim()
+          })
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.ok) {
+        throw new Error(result.error || 'Email request failed.');
+      }
+
+      status.textContent =
+        'Brevo accepted the test email for ' +
+        result.recipient +
+        '. Check the inbox and spam folder.';
+    } catch (error) {
+      status.textContent =
+        error.message || 'Could not send the test email.';
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  card.append(
+    heading,
+    description,
+    document.createElement('br'),
+    subject,
+    document.createElement('br'),
+    message,
+    document.createElement('br'),
+    button,
+    status
+  );
+
+  document.getElementById('page-admin-dashboard')?.append(card);
+})();
+
