@@ -7,3 +7,6 @@ crons = ["* * * * *"]
 
 [vars]
 BREVO_SENDER_EMAIL = "jahangeerahmedu@gmail.com"
+
+[observability]
+enabled = true
