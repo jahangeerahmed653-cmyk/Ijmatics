@@ -1,17 +1,22 @@
 
 /**
- * Ijmatics Email Campaign Worker
- * Cloudflare Workers module syntax. Project: ijmatics (Firestore)
+ * IJMATICS EMAIL CAMPAIGN WORKER
+ * Cloudflare Workers — Firebase Firestore + Brevo
  *
- * TEMPORARY SAFETY LOCK:
- * Student campaigns are paused while testing.
- * Change CAMPAIGNS_PAUSED to false ONLY after reviewing all pending campaigns.
+ * SAFETY:
+ * - Student campaigns are LOCKED.
+ * - Scheduler is LOCKED.
+ * - Immediate student processing is LOCKED.
+ * - Admin test email goes ONLY to:
+ *   jahangeerahmed653@gmail.com
  *
- * Required Production secrets/vars:
+ * Required Production secrets:
  * FIREBASE_SERVICE_ACCOUNT
  * BREVO_API_KEY
- * BREVO_SENDER_EMAIL
  * EMAIL_UNSUBSCRIBE_SECRET
+ *
+ * Required Production variable:
+ * BREVO_SENDER_EMAIL
  *
  * Optional:
  * BREVO_SENDER_NAME
@@ -20,17 +25,23 @@
 
 const PROJECT_ID = "ijmatics";
 const FIREBASE_API_KEY = "AIzaSyCaZmMIcL-Yqvf--aVfcnaaBS4mrgYTxmk";
+
 const ADMIN_EMAIL_DEFAULT = "jahangeerahmedu@gmail.com";
+const TEST_RECIPIENT = "jahangeerahmed653@gmail.com";
+
 const SITE_ORIGIN = "https://ijmatics.geminilaunch.org";
 const WORKER_ORIGIN = "https://ijmatics-email-scheduler.jahangeerahmedu.workers.dev";
-const FIRESTORE_ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+
+const FIRESTORE_ROOT =
+  `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+
 const OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email";
 
 const MAX_RECIPIENTS_PER_TICK = 20;
 const RETRY_MINUTES = [1, 5, 15];
 
-// SAFETY LOCK: Keep true during testing.
+// DO NOT CHANGE DURING TESTING.
 const CAMPAIGNS_PAUSED = true;
 
 let cachedGoogleToken = null;
@@ -45,6 +56,13 @@ export default {
     }
 
     try {
+      if (url.pathname === "/health") {
+        return cors(json({
+          ok: true,
+          service: "ijmatics-email-scheduler"
+        }), request);
+      }
+
       if (url.pathname === "/api/campaign") {
         if (request.method !== "POST") {
           return cors(json({ error: "Method not allowed." }, 405), request);
@@ -53,14 +71,17 @@ export default {
         await verifyAdmin(request, env);
 
         let body;
+
         try {
           body = await request.json();
         } catch {
           return cors(json({ error: "Invalid JSON body." }, 400), request);
         }
 
+        // CAMPAIGN HISTORY
         if (body.action === "history") {
           const docs = await listDocuments("emailCampaigns", 100, env);
+
           const campaigns = docs
             .map(d => ({ id: d.id, ...d.data }))
             .sort((a, b) => millis(b.createdAt) - millis(a.createdAt))
@@ -69,7 +90,9 @@ export default {
           return cors(json({ campaigns }), request);
         }
 
-        // Admin-only test email. Does not create a student campaign.
+        // ADMIN-ONLY TEST EMAIL.
+        // This never reads the student collection.
+        // This never creates a student campaign.
         if (body.action === "test") {
           if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) {
             return cors(json({
@@ -77,17 +100,20 @@ export default {
             }, 503), request);
           }
 
-          const adminEmail = String(
-            env.IJMATICS_ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT
-          ).trim().toLowerCase();
-
           const subject = String(
             body.subject || "Ijmatics email configuration test"
           ).trim().slice(0, 150);
 
           const message = String(
-            body.message || "This is a test email from Ijmatics. No students were contacted."
+            body.message ||
+            "This is a test email from Ijmatics. No students were contacted."
           ).trim().slice(0, 10000);
+
+          if (!subject || !message) {
+            return cors(json({
+              error: "Test subject and message cannot be empty."
+            }, 400), request);
+          }
 
           const response = await fetch(BREVO_SEND_URL, {
             method: "POST",
@@ -101,10 +127,12 @@ export default {
                 email: env.BREVO_SENDER_EMAIL,
                 name: env.BREVO_SENDER_NAME || "Ijmatics"
               },
-              to: [{ email: adminEmail }],
-              subject: `[TEST] ${subject}`,
+              to: [{ email: TEST_RECIPIENT }],
+              subject: `[IJMATICS TEST] ${subject}`,
               textContent:
-                `${message}\n\nThis was an administrator-only configuration test. No student campaign was created.`
+                `${message}\n\n` +
+                "This is an administrator-only test email.\n" +
+                "No student campaign was created."
             })
           });
 
@@ -117,95 +145,56 @@ export default {
 
           if (!response.ok) {
             return cors(json({
-              error: `Brevo rejected the test email (HTTP ${response.status}): ${String(result.message || result.code || responseText).slice(0, 250)}`
+              error:
+                `Brevo rejected the test email (HTTP ${response.status}): ` +
+                String(
+                  result.message || result.code || responseText
+                ).slice(0, 250)
             }, 502), request);
           }
 
           return cors(json({
             ok: true,
-            recipient: adminEmail,
+            recipient: TEST_RECIPIENT,
             providerMessageId: result.messageId || null,
-            note: "Brevo accepted the test email; check the admin inbox and spam folder."
+            note:
+              "Brevo accepted the test email. Check the test recipient's inbox and spam folder."
           }), request);
         }
 
+        // STUDENT CAMPAIGN CREATION IS BLOCKED.
         if (body.action === "create") {
-          // Block all new student campaigns while the safety lock is active.
           if (CAMPAIGNS_PAUSED) {
             return cors(json({
-              error: "Student email campaigns are temporarily paused while existing campaigns are reviewed. Administrator-only test emails remain available."
+              error:
+                "Student campaigns are temporarily paused. " +
+                "Administrator-only test emails remain available."
             }, 503), request);
           }
 
-          const subject = String(body.subject || "").trim().slice(0, 150);
-          const message = String(body.message || "").trim().slice(0, 10000);
-          const rawDelay = body.delaySeconds === undefined
-            ? 0
-            : Number(body.delaySeconds);
-
-          if (!subject || !message) {
-            return cors(json({
-              error: "Enter both an email subject and message."
-            }, 400), request);
-          }
-
-          if (!Number.isFinite(rawDelay) || rawDelay < 0 || rawDelay > 30 * 24 * 3600) {
-            return cors(json({
-              error: "Waiting time must be between 0 and 30 days."
-            }, 400), request);
-          }
-
-          if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL || !env.EMAIL_UNSUBSCRIBE_SECRET) {
-            return cors(json({
-              error: "Email configuration is incomplete. Check the Cloudflare secrets and sender settings."
-            }, 503), request);
-          }
-
-          const now = Date.now();
-          const id = crypto.randomUUID();
-
-          const data = {
-            subject,
-            message,
-            delaySeconds: Math.floor(rawDelay),
-            sendAfter: new Date(now + Math.floor(rawDelay) * 1000),
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-            createdBy: "Ijmatics admin",
-            status: "scheduled",
-            recipientsInitialized: false,
-            recipientCount: 0,
-            acceptedCount: 0,
-            sentCount: 0,
-            failedCount: 0,
-            pendingCount: 0,
-            skippedCount: 0
-          };
-
-          await createDocument(`emailCampaigns/${id}`, data, env);
-
-          if (rawDelay === 0) {
-            ctx.waitUntil(processCampaign(id, env));
-          }
-
-          const latest = await getDocument(`emailCampaigns/${id}`, env);
-
+          // This branch remains disabled while CAMPAIGNS_PAUSED is true.
           return cors(json({
-            ok: true,
-            campaign: { id, ...(latest?.data || data) }
-          }), request);
+            error: "Student campaigns are disabled during testing."
+          }, 503), request);
         }
 
-        return cors(json({ error: "Unknown campaign action." }, 400), request);
+        return cors(json({
+          error: "Unknown campaign action."
+        }, 400), request);
       }
 
+      // UNSUBSCRIBE
       if (url.pathname === "/unsubscribe") {
         if (request.method === "GET") {
           const uid = url.searchParams.get("uid") || "";
           const token = url.searchParams.get("token") || "";
 
           if (!uid || !await verifyUnsubscribeToken(uid, token, env)) {
-            return html("Invalid unsubscribe link", "This link is invalid or expired.", 400);
+            return html(
+              "Invalid unsubscribe link",
+              "This link is invalid or expired.",
+              400
+            );
           }
 
           return new Response(unsubscribePage(uid, token), {
@@ -218,11 +207,16 @@ export default {
 
         if (request.method === "POST") {
           const form = await request.formData();
+
           const uid = String(form.get("uid") || "");
           const token = String(form.get("token") || "");
 
           if (!uid || !await verifyUnsubscribeToken(uid, token, env)) {
-            return html("Invalid unsubscribe link", "This link is invalid or expired.", 400);
+            return html(
+              "Invalid unsubscribe link",
+              "This link is invalid or expired.",
+              400
+            );
           }
 
           await patchDocument(`users/${uid}`, {
@@ -237,20 +231,18 @@ export default {
           );
         }
 
-        return html("Method not allowed", "Please use the unsubscribe form.", 405);
-      }
-
-      if (url.pathname === "/health") {
-        return cors(json({
-          ok: true,
-          service: "ijmatics-email-scheduler"
-        }), request);
+        return html(
+          "Method not allowed",
+          "Please use the unsubscribe form.",
+          405
+        );
       }
 
       return cors(json({ error: "Not found." }, 404), request);
 
     } catch (error) {
       console.error("Worker request error", error);
+
       const status = error.status || 500;
 
       return cors(json({
@@ -268,6 +260,7 @@ export default {
 
 function cors(response, request) {
   const origin = request.headers.get("Origin") || "";
+
   const allowed =
     origin === SITE_ORIGIN ||
     origin === "https://www.ijmatics.geminilaunch.org";
@@ -277,8 +270,14 @@ function cors(response, request) {
   if (allowed) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Vary", "Origin");
-    headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
-    headers.set("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+    headers.set(
+      "Access-Control-Allow-Headers",
+      "Authorization, Content-Type"
+    );
+    headers.set(
+      "Access-Control-Allow-Methods",
+      "POST, GET, OPTIONS"
+    );
   }
 
   headers.set("Cache-Control", "no-store");
@@ -292,7 +291,9 @@ function cors(response, request) {
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8" }
+    headers: {
+      "content-type": "application/json; charset=utf-8"
+    }
   });
 }
 
@@ -326,14 +327,18 @@ function unsubscribePage(uid, token) {
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ijmatics email preferences</title></head><body style="font-family:Arial,sans-serif;max-width:520px;margin:40px auto;padding:20px;line-height:1.6"><h2>Ijmatics email preferences</h2><p>Choose whether to stop receiving optional Ijmatics announcement emails.</p><form method="post" action="/unsubscribe"><input type="hidden" name="uid" value="${escapeHtml(uid)}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button style="padding:12px 18px;background:#007b83;color:white;border:0;border-radius:8px">Unsubscribe from optional emails</button></form></body></html>`;
 }
 
-// Firebase admin REST authentication.
+// FIREBASE ADMIN AUTHENTICATION
+
 function b64url(input) {
   const bytes = typeof input === "string"
     ? new TextEncoder().encode(input)
     : input;
 
   let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
+
+  for (const b of bytes) {
+    binary += String.fromCharCode(b);
+  }
 
   return btoa(binary)
     .replace(/\+/g, "-")
@@ -358,7 +363,10 @@ function pemToBytes(pem) {
 }
 
 async function googleAccessToken(env) {
-  if (cachedGoogleToken && Date.now() < cachedGoogleTokenExpiry - 60000) {
+  if (
+    cachedGoogleToken &&
+    Date.now() < cachedGoogleTokenExpiry - 60000
+  ) {
     return cachedGoogleToken;
   }
 
@@ -392,7 +400,10 @@ async function googleAccessToken(env) {
   const key = await crypto.subtle.importKey(
     "pkcs8",
     pemToBytes(sa.private_key),
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      hash: "SHA-256"
+    },
     false,
     ["sign"]
   );
@@ -403,7 +414,8 @@ async function googleAccessToken(env) {
     new TextEncoder().encode(unsigned)
   );
 
-  const assertion = `${unsigned}.${b64url(new Uint8Array(signature))}`;
+  const assertion =
+    `${unsigned}.${b64url(new Uint8Array(signature))}`;
 
   const response = await fetch(OAUTH_TOKEN_URL, {
     method: "POST",
@@ -411,7 +423,8 @@ async function googleAccessToken(env) {
       "content-type": "application/x-www-form-urlencoded"
     },
     body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      grant_type:
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion
     })
   });
@@ -419,7 +432,9 @@ async function googleAccessToken(env) {
   const payload = await response.json().catch(() => ({}));
 
   if (!response.ok || !payload.access_token) {
-    throw new Error(`Google token exchange failed (${response.status}).`);
+    throw new Error(
+      `Google token exchange failed (${response.status}).`
+    );
   }
 
   cachedGoogleToken = payload.access_token;
@@ -443,14 +458,17 @@ const TYPE_MAP = {
 
 function decodeValue(value) {
   const key = Object.keys(value || {})[0];
+
   return key ? TYPE_MAP[key]?.(value[key]) : null;
 }
 
 function decodeFields(fields) {
   const out = {};
+
   for (const [k, v] of Object.entries(fields || {})) {
     out[k] = decodeValue(v);
   }
+
   return out;
 }
 
@@ -474,7 +492,11 @@ function encodeValue(value) {
   }
 
   if (Array.isArray(value)) {
-    return { arrayValue: { values: value.map(encodeValue) } };
+    return {
+      arrayValue: {
+        values: value.map(encodeValue)
+      }
+    };
   }
 
   if (typeof value === "object") {
@@ -482,7 +504,11 @@ function encodeValue(value) {
       return { timestampValue: value.toISOString() };
     }
 
-    return { mapValue: { fields: encodeFields(value) } };
+    return {
+      mapValue: {
+        fields: encodeFields(value)
+      }
+    };
   }
 
   return { stringValue: String(value) };
@@ -492,7 +518,9 @@ function encodeFields(data) {
   const fields = {};
 
   for (const [k, v] of Object.entries(data)) {
-    if (v !== undefined) fields[k] = encodeValue(v);
+    if (v !== undefined) {
+      fields[k] = encodeValue(v);
+    }
   }
 
   return fields;
@@ -500,7 +528,9 @@ function encodeFields(data) {
 
 function millis(v) {
   if (!v) return 0;
+
   const n = Date.parse(v);
+
   return Number.isFinite(n) ? n : 0;
 }
 
@@ -522,20 +552,22 @@ async function firestoreFetch(path, env, options = {}) {
     }
   );
 
-  const text = await response.text();
+  const responseText = await response.text();
   let data = {};
 
   try {
-    data = text ? JSON.parse(text) : {};
+    data = responseText ? JSON.parse(responseText) : {};
   } catch {}
 
   if (!response.ok) {
     const error = new Error(
-      data.error?.message || `Firestore request failed (${response.status}).`
+      data.error?.message ||
+      `Firestore request failed (${response.status}).`
     );
 
     error.status = response.status;
     error.firestoreBody = data;
+
     throw error;
   }
 
@@ -551,67 +583,25 @@ async function getDocument(path, env) {
       updateTime: raw.updateTime,
       data: decodeFields(raw.fields || {})
     };
+
   } catch (e) {
     if (e.status === 404) return null;
+
     throw e;
   }
 }
 
-async function createDocument(path, data, env) {
-  const url = `${docUrl(path)}?currentDocument.exists=false`;
+async function patchDocument(
+  path,
+  data,
+  env,
+  updateTime = null,
+  deleteFields = []
+) {
+  const mask = [
+    ...new Set([...Object.keys(data), ...deleteFields])
+  ];
 
-  const raw = await firestoreFetch(url, env, {
-    method: "PATCH",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ fields: encodeFields(data) })
-  });
-
-  return {
-    name: raw.name,
-    updateTime: raw.updateTime,
-    data: decodeFields(raw.fields || {})
-  };
-}
-
-async function batchCreateDocuments(items, env) {
-  // Firestore batchWrite supports up to 500 writes per request.
-  for (let i = 0; i < items.length; i += 400) {
-    const chunk = items.slice(i, i + 400);
-
-    const writes = chunk.map(({ path, data }) => ({
-      update: {
-        // IMPORTANT: Firestore batchWrite needs a resource name,
-        // NOT a complete HTTPS URL.
-        name: `projects/${PROJECT_ID}/databases/(default)/documents/${path.split("/").map(encodeURIComponent).join("/")}`,
-        fields: encodeFields(data)
-      },
-      currentDocument: { exists: false }
-    }));
-
-    const raw = await firestoreFetch(
-      `${FIRESTORE_ROOT}:batchWrite`,
-      env,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ writes })
-      }
-    );
-
-    const statuses = raw.status || [];
-
-    for (let j = 0; j < statuses.length; j++) {
-      const code = Number(statuses[j].code || 0);
-
-      if (code !== 0 && code !== 6 && code !== 9) {
-        throw new Error(`Firestore batch write failed with status ${code}.`);
-      }
-    }
-  }
-}
-
-async function patchDocument(path, data, env, updateTime = null, deleteFields = []) {
-  const mask = [...new Set([...Object.keys(data), ...deleteFields])];
   const params = new URLSearchParams();
 
   for (const f of mask) {
@@ -626,8 +616,12 @@ async function patchDocument(path, data, env, updateTime = null, deleteFields = 
 
   const raw = await firestoreFetch(url, env, {
     method: "PATCH",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ fields: encodeFields(data) })
+    headers: {
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({
+      fields: encodeFields(data)
+    })
   });
 
   return {
@@ -646,7 +640,9 @@ async function listDocuments(collectionPath, pageSize = 1000, env) {
       pageSize: String(pageSize)
     });
 
-    if (token) params.set("pageToken", token);
+    if (token) {
+      params.set("pageToken", token);
+    }
 
     const raw = await firestoreFetch(
       `${docUrl(collectionPath)}?${params.toString()}`,
@@ -664,6 +660,7 @@ async function listDocuments(collectionPath, pageSize = 1000, env) {
     }
 
     token = raw.nextPageToken || "";
+
   } while (token);
 
   return all;
@@ -675,8 +672,12 @@ async function verifyAdmin(request, env) {
   );
 
   if (!match) {
-    const e = new Error("Sign in as the Ijmatics administrator.");
+    const e = new Error(
+      "Sign in as the Ijmatics administrator."
+    );
+
     e.status = 401;
+
     throw e;
   }
 
@@ -684,8 +685,12 @@ async function verifyAdmin(request, env) {
     `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`,
     {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ idToken: match[1] })
+      headers: {
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        idToken: match[1]
+      })
     }
   );
 
@@ -694,7 +699,7 @@ async function verifyAdmin(request, env) {
 
   const adminEmail = String(
     env.IJMATICS_ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT
-  ).toLowerCase();
+  ).trim().toLowerCase();
 
   if (
     !response.ok ||
@@ -707,19 +712,25 @@ async function verifyAdmin(request, env) {
     );
 
     e.status = 403;
+
     throw e;
   }
 }
 
 async function hmacHex(value, env) {
   if (!env.EMAIL_UNSUBSCRIBE_SECRET) {
-    throw new Error("EMAIL_UNSUBSCRIBE_SECRET secret is missing.");
+    throw new Error(
+      "EMAIL_UNSUBSCRIBE_SECRET secret is missing."
+    );
   }
 
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(env.EMAIL_UNSUBSCRIBE_SECRET),
-    { name: "HMAC", hash: "SHA-256" },
+    {
+      name: "HMAC",
+      hash: "SHA-256"
+    },
     false,
     ["sign"]
   );
@@ -747,519 +758,70 @@ async function verifyUnsubscribeToken(uid, token, env) {
   let diff = 0;
 
   for (let i = 0; i < expected.length; i++) {
-    diff |= expected.charCodeAt(i) ^ token.toLowerCase().charCodeAt(i);
+    diff |=
+      expected.charCodeAt(i) ^
+      token.toLowerCase().charCodeAt(i);
   }
 
   return diff === 0;
 }
 
+// SCHEDULER LOCKED
 async function runScheduler(env) {
-  // Safety lock blocks scheduled campaign processing.
   if (CAMPAIGNS_PAUSED) return;
 
-  const campaigns = await listDocuments("emailCampaigns", 1000, env);
-  const now = Date.now();
-
-  const due = campaigns
-    .filter(c =>
-      ["scheduled", "preparing", "sending"].includes(c.data.status) &&
-      millis(c.data.sendAfter) <= now
-    )
-    .slice(0, 10);
-
-  for (const campaign of due) {
-    try {
-      await processCampaign(campaign.id, env);
-    } catch (e) {
-      console.error(`Campaign ${campaign.id} processing error`, e);
-    }
-  }
+  // Student campaign scheduler intentionally disabled during testing.
+  return;
 }
 
+// IMMEDIATE STUDENT PROCESSING LOCKED
 async function processCampaign(campaignId, env) {
-  // Also blocks immediate sends triggered by ctx.waitUntil().
   if (CAMPAIGNS_PAUSED) return;
 
-  const path = `emailCampaigns/${campaignId}`;
-  let campaignDoc = await getDocument(path, env);
+  // No student campaigns can be processed during testing.
+  return;
+}
 
-  if (!campaignDoc) return;
+// Retained utility for the Firestore batch-write fix.
+// No student campaign code calls this while campaigns are paused.
+async function batchCreateDocuments(items, env) {
+  for (let i = 0; i < items.length; i += 400) {
+    const chunk = items.slice(i, i + 400);
 
-  const c = campaignDoc.data;
-
-  if (
-    !["scheduled", "preparing", "sending"].includes(c.status) ||
-    millis(c.sendAfter) > Date.now()
-  ) {
-    return;
-  }
-
-  if (millis(c.workerLockUntil) > Date.now()) return;
-
-  try {
-    campaignDoc = await patchDocument(
-      path,
-      {
-        workerLockUntil: new Date(Date.now() + 90000),
-        updatedAt: new Date()
+    const writes = chunk.map(({ path, data }) => ({
+      update: {
+        name:
+          `projects/${PROJECT_ID}/databases/(default)/documents/` +
+          path.split("/").map(encodeURIComponent).join("/"),
+        fields: encodeFields(data)
       },
-      env,
-      campaignDoc.updateTime
-    );
-  } catch (e) {
-    if (e.status === 409 || e.status === 400) return;
-    throw e;
-  }
-
-  try {
-    let campaign = (await getDocument(path, env))?.data;
-
-    if (!campaign) return;
-
-    if (!campaign.recipientsInitialized) {
-      await patchDocument(path, {
-        status: "preparing",
-        updatedAt: new Date()
-      }, env);
-
-      await prepareRecipients(campaignId, env);
-    }
-
-    campaign = (await getDocument(path, env))?.data;
-
-    if (
-      !campaign ||
-      ["completed_no_recipients", "sent", "completed_with_errors"].includes(campaign.status)
-    ) {
-      return;
-    }
-
-    const recipients = await listDocuments(`${path}/recipients`, 1000, env);
-
-    for (const stale of recipients.filter(r =>
-      r.data.status === "sending" &&
-      millis(r.data.lockUntil) > 0 &&
-      millis(r.data.lockUntil) <= Date.now()
-    )) {
-      try {
-        await patchDocument(
-          `${path}/recipients/${stale.id}`,
-          {
-            status: "uncertain",
-            uncertainAt: new Date(),
-            lastError: "Previous sending attempt ended without a recorded provider response; review before retrying.",
-            updatedAt: new Date()
-          },
-          env,
-          stale.updateTime,
-          ["lockUntil", "nextAttemptAt"]
-        );
-      } catch {}
-    }
-
-    const dueRecipients = recipients
-      .filter(r =>
-        ["queued", "retry_wait"].includes(r.data.status) &&
-        millis(r.data.nextAttemptAt) <= Date.now()
-      )
-      .slice(0, MAX_RECIPIENTS_PER_TICK);
-
-    for (const item of dueRecipients) {
-      const recipient = await claimRecipient(
-        `${path}/recipients/${item.id}`,
-        env
-      );
-
-      if (!recipient) continue;
-
-      await sendRecipient(campaignId, campaign, recipient, env);
-    }
-
-    await refreshCounts(campaignId, env);
-
-  } finally {
-    const latest = await getDocument(path, env);
-
-    if (latest?.data.workerLockUntil) {
-      try {
-        await patchDocument(
-          path,
-          {},
-          env,
-          latest.updateTime,
-          ["workerLockUntil"]
-        );
-      } catch (e) {
-        console.error("Could not release campaign lock", e);
+      currentDocument: {
+        exists: false
       }
-    }
-  }
-}
+    }));
 
-async function prepareRecipients(campaignId, env) {
-  const campaignPath = `emailCampaigns/${campaignId}`;
-  const current = await getDocument(campaignPath, env);
-
-  if (!current || current.data.recipientsInitialized) return;
-
-  const users = await listDocuments("users", 1000, env);
-
-  const eligible = users.filter(({ data: u }) =>
-    (u.role || "student") === "student" &&
-    (u.status || "active") === "active" &&
-    u.emailMarketingOptOut !== true &&
-    u.emailUnsubscribed !== true
-  );
-
-  const writes = [];
-
-  for (const user of eligible) {
-    const email = String(user.data.email || "")
-      .trim()
-      .toLowerCase();
-
-    const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-    const recipientPath = `${campaignPath}/recipients/${user.id}`;
-
-    const record = {
-      uid: user.id,
-      email,
-      displayName: String(
-        user.data.displayName || user.data.publicName || ""
-      ).slice(0, 100),
-      status: valid ? "queued" : "failed",
-      attempts: 0,
-      ...(valid
-        ? { nextAttemptAt: new Date() }
-        : {
-            failedAt: new Date(),
-            lastError: "Student account has no valid email address."
-          }),
-      idempotencyKey: await sha256Uuid(`${campaignId}:${user.id}`),
-      createdAt: new Date()
-    };
-
-    writes.push({
-      path: recipientPath,
-      data: record
-    });
-  }
-
-  if (writes.length) {
-    await batchCreateDocuments(writes, env);
-  }
-
-  const allRecipients = await listDocuments(
-    `${campaignPath}/recipients`,
-    1000,
-    env
-  );
-
-  await patchDocument(campaignPath, {
-    recipientsInitialized: true,
-    recipientCount: allRecipients.length,
-    pendingCount: allRecipients.filter(r =>
-      ["queued", "retry_wait", "sending"].includes(r.data.status)
-    ).length,
-    acceptedCount: 0,
-    failedCount: allRecipients.filter(r =>
-      r.data.status === "failed"
-    ).length,
-    status: allRecipients.length
-      ? "sending"
-      : "completed_no_recipients",
-    recipientsPreparedAt: new Date(),
-    updatedAt: new Date()
-  }, env);
-}
-
-async function claimRecipient(path, env) {
-  const doc = await getDocument(path, env);
-
-  if (!doc) return null;
-
-  const d = doc.data;
-  const now = Date.now();
-
-  if (
-    !["queued", "retry_wait"].includes(d.status) ||
-    millis(d.nextAttemptAt) > now
-  ) {
-    return null;
-  }
-
-  const attempts = Number(d.attempts || 0) + 1;
-
-  try {
-    await patchDocument(
-      path,
-      {
-        status: "sending",
-        attempts,
-        lockUntil: new Date(now + 120000),
-        lastAttemptAt: new Date(),
-        updatedAt: new Date()
-      },
+    const raw = await firestoreFetch(
+      `${FIRESTORE_ROOT}:batchWrite`,
       env,
-      doc.updateTime
-    );
-
-    return {
-      ...d,
-      attempts,
-      _path: path
-    };
-
-  } catch (e) {
-    if (e.status === 409 || e.status === 400) return null;
-    throw e;
-  }
-}
-
-async function sendRecipient(campaignId, campaign, recipient, env) {
-  const path = recipient._path;
-
-  try {
-    const latest = await getDocument(`users/${recipient.uid}`, env);
-    const u = latest?.data || {};
-
-    if (
-      !latest ||
-      (u.role && u.role !== "student") ||
-      (u.status && u.status !== "active") ||
-      u.emailMarketingOptOut === true ||
-      u.emailUnsubscribed === true
-    ) {
-      await patchDocument(
-        path,
-        {
-          status: "skipped",
-          skippedAt: new Date(),
-          lastError: "Recipient is no longer eligible or has unsubscribed.",
-          updatedAt: new Date()
-        },
-        env,
-        null,
-        ["lockUntil", "nextAttemptAt"]
-      );
-
-      return;
-    }
-
-    const token = await hmacHex(recipient.uid, env);
-
-    const unsubscribe =
-      `${WORKER_ORIGIN.replace(/\/$/, "")}/unsubscribe?uid=${encodeURIComponent(recipient.uid)}&token=${token}`;
-
-    const textContent =
-      `${campaign.message}\n\n---\nTo stop receiving optional Ijmatics announcements, open this link:\n${unsubscribe}\n`;
-
-    const payload = {
-      sender: {
-        email: env.BREVO_SENDER_EMAIL,
-        name: env.BREVO_SENDER_NAME || "Ijmatics"
-      },
-      to: [{
-        email: recipient.email,
-        ...(recipient.displayName ? { name: recipient.displayName } : {})
-      }],
-      subject: campaign.subject,
-      textContent,
-      headers: {
-        idempotencyKey: recipient.idempotencyKey
-      }
-    };
-
-    let response;
-
-    try {
-      response = await fetch(BREVO_SEND_URL, {
+      {
         method: "POST",
         headers: {
-          "api-key": env.BREVO_API_KEY,
-          accept: "application/json",
           "content-type": "application/json"
         },
-        body: JSON.stringify(payload)
-      });
+        body: JSON.stringify({ writes })
+      }
+    );
 
-    } catch (networkError) {
-      await patchDocument(
-        path,
-        {
-          status: "uncertain",
-          lastError: "Network timeout or connection failure; provider acceptance could not be confirmed. Review before retrying.",
-          uncertainAt: new Date(),
-          updatedAt: new Date()
-        },
-        env,
-        null,
-        ["lockUntil", "nextAttemptAt"]
-      );
+    const statuses = raw.status || [];
 
-      return;
-    }
+    for (let j = 0; j < statuses.length; j++) {
+      const code = Number(statuses[j].code || 0);
 
-    const responseText = await response.text();
-    let result = {};
-
-    try {
-      result = responseText ? JSON.parse(responseText) : {};
-    } catch {}
-
-    if (!response.ok) {
-      const message =
-        `Brevo HTTP ${response.status}: ${String(result.message || result.code || responseText).slice(0, 300)}`;
-
-      const permanent =
-        response.status >= 400 &&
-        response.status < 500 &&
-        response.status !== 429;
-
-      const exhausted = recipient.attempts >= 4 || permanent;
-
-      if (exhausted) {
-        await patchDocument(
-          path,
-          {
-            status: "failed",
-            failedAt: new Date(),
-            lastError: message,
-            updatedAt: new Date()
-          },
-          env,
-          null,
-          ["lockUntil", "nextAttemptAt"]
-        );
-
-      } else {
-        const delay =
-          RETRY_MINUTES[recipient.attempts - 1] || 15;
-
-        await patchDocument(
-          path,
-          {
-            status: "retry_wait",
-            nextAttemptAt: new Date(Date.now() + delay * 60000),
-            lastError: message,
-            updatedAt: new Date()
-          },
-          env,
-          null,
-          ["lockUntil"]
+      if (code !== 0 && code !== 6 && code !== 9) {
+        throw new Error(
+          `Firestore batch write failed with status ${code}.`
         );
       }
-
-      return;
-    }
-
-    await patchDocument(
-      path,
-      {
-        status: "sent",
-        providerMessageId: result.messageId || null,
-        sentAt: new Date(),
-        updatedAt: new Date()
-      },
-      env,
-      null,
-      ["lockUntil", "nextAttemptAt", "lastError"]
-    );
-
-  } catch (error) {
-    console.error(
-      `Recipient ${recipient.uid} processing error`,
-      error
-    );
-
-    try {
-      await patchDocument(
-        path,
-        {
-          status: "uncertain",
-          lastError: String(
-            error.message || "Processing error"
-          ).slice(0, 500),
-          uncertainAt: new Date(),
-          updatedAt: new Date()
-        },
-        env,
-        null,
-        ["lockUntil", "nextAttemptAt"]
-      );
-
-    } catch (saveError) {
-      console.error("Could not save recipient error", saveError);
     }
   }
-}
-
-async function refreshCounts(campaignId, env) {
-  const path = `emailCampaigns/${campaignId}`;
-
-  const recipients = await listDocuments(
-    `${path}/recipients`,
-    1000,
-    env
-  );
-
-  let accepted = 0;
-  let failed = 0;
-  let pending = 0;
-  let sending = 0;
-  let skipped = 0;
-  let uncertain = 0;
-
-  for (const r of recipients) {
-    const s = r.data.status;
-
-    if (s === "sent") accepted++;
-    else if (s === "failed") failed++;
-    else if (s === "skipped") skipped++;
-    else if (s === "sending") sending++;
-    else if (s === "uncertain") uncertain++;
-    else pending++;
-  }
-
-  const terminal = pending === 0 && sending === 0;
-
-  const status = terminal
-    ? (
-        uncertain
-          ? "needs_review"
-          : failed
-            ? "completed_with_errors"
-            : "sent"
-      )
-    : "sending";
-
-  await patchDocument(path, {
-    acceptedCount: accepted,
-    sentCount: accepted,
-    failedCount: failed,
-    skippedCount: skipped,
-    uncertainCount: uncertain,
-    pendingCount: pending,
-    status,
-    updatedAt: new Date(),
-    ...(terminal ? { completedAt: new Date() } : {})
-  }, env);
-}
-
-async function sha256Uuid(value) {
-  const digest = new Uint8Array(
-    await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(value)
-    )
-  );
-
-  digest[6] = (digest[6] & 0x0f) | 0x40;
-  digest[8] = (digest[8] & 0x3f) | 0x80;
-
-  const hex = [...digest.slice(0, 16)]
-    .map(b => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
