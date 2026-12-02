@@ -1,5 +1,6 @@
+from pathlib import Path
 
-/**
+worker = r'''/**
  * IJMATICS EMAIL CAMPAIGN WORKER
  * Cloudflare Workers — Firebase Firestore + Brevo
  *
@@ -50,6 +51,8 @@ let cachedGoogleTokenExpiry = 0;
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Kept outside try so the catch block can always report the failing stage.
+    let currentStage = "request";
 
     if (request.method === "OPTIONS") {
       return cors(new Response(null, { status: 204 }), request);
@@ -68,8 +71,10 @@ export default {
           return cors(json({ error: "Method not allowed." }, 405), request);
         }
 
+        currentStage = "firebase-admin-verification";
         await verifyAdmin(request, env);
 
+        currentStage = "campaign-request-body";
         let body;
 
         try {
@@ -80,6 +85,7 @@ export default {
 
         // CAMPAIGN HISTORY
         if (body.action === "history") {
+          currentStage = "firestore-campaign-history";
           const docs = await listDocuments("emailCampaigns", 100, env);
 
           const campaigns = docs
@@ -94,6 +100,7 @@ export default {
         // This never reads the student collection.
         // This never creates a student campaign.
         if (body.action === "test") {
+          currentStage = "brevo-configuration";
           if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) {
             return cors(json({
               error: "Brevo configuration is incomplete. Check the API key and verified sender."
@@ -115,6 +122,7 @@ export default {
             }, 400), request);
           }
 
+          currentStage = "brevo-send";
           const response = await fetch(BREVO_SEND_URL, {
             method: "POST",
             headers: {
@@ -136,6 +144,7 @@ export default {
             })
           });
 
+          currentStage = "brevo-response";
           const responseText = await response.text();
           let result = {};
 
@@ -186,6 +195,7 @@ export default {
       // UNSUBSCRIBE
       if (url.pathname === "/unsubscribe") {
         if (request.method === "GET") {
+          currentStage = "unsubscribe-token-verification";
           const uid = url.searchParams.get("uid") || "";
           const token = url.searchParams.get("token") || "";
 
@@ -206,6 +216,7 @@ export default {
         }
 
         if (request.method === "POST") {
+          currentStage = "unsubscribe-form";
           const form = await request.formData();
 
           const uid = String(form.get("uid") || "");
@@ -219,6 +230,7 @@ export default {
             );
           }
 
+          currentStage = "unsubscribe-firestore-update";
           await patchDocument(`users/${uid}`, {
             emailMarketingOptOut: true,
             emailUnsubscribed: true,
@@ -241,14 +253,25 @@ export default {
       return cors(json({ error: "Not found." }, 404), request);
 
     } catch (error) {
-      console.error("Worker request error", error);
+      const status = Number(error?.status) || 500;
+      const safeMessage = String(
+        error?.message || "Unknown error"
+      ).slice(0, 250);
 
-      const status = error.status || 500;
+      // Do not log request headers, bearer tokens, API keys, or secret values.
+      console.error("IJMATICS EMAIL WORKER FAILURE", JSON.stringify({
+        stage: currentStage,
+        name: error?.name || "Error",
+        message: safeMessage,
+        stack: error?.stack || "No stack available"
+      }));
 
       return cors(json({
+        ok: false,
         error: status >= 500
-          ? "Email service request failed. Check Cloudflare Worker logs."
-          : error.message
+          ? `Email service failed during ${currentStage}. Check Worker logs for the diagnostic.`
+          : safeMessage,
+        diagnostic: currentStage
       }, status), request);
     }
   },
@@ -825,3 +848,8 @@ async function batchCreateDocuments(items, env) {
     }
   }
 }
+'''
+
+path = Path("/mnt/data/worker.js")
+path.write_text(worker, encoding="utf-8")
+print(f"Created {path} ({len(worker):,} characters, {len(worker.splitlines()):,} lines)")
