@@ -197,6 +197,7 @@ async function publishSecureTest(documentId,token,identity,env) {
   if(!chapterName) throw new Error('The test subject or chapter no longer matches the Ijmatics chapter list. Update it in the test manager before publishing.');
   const questions=(doc.fields?.questions?.arrayValue?.values||[]).map(decodeValue);
   if(!questions.length||questions.length>500) throw new Error('The test must contain 1–500 questions before publishing.');
+  if(questions.some(q=>!String(q?.question||'').trim()||!Array.isArray(q?.options)||q.options.length!==4||q.options.some(x=>!String(x||'').trim()))) throw new Error('Publishing blocked: every public question must have text and exactly four non-empty options.');
   if(questions.some(q=>Object.prototype.hasOwnProperty.call(q||{},'answer')||Object.prototype.hasOwnProperty.call(q||{},'explanation'))) throw new Error('Publishing blocked: answers or explanations are present in public question data.');
   const keyDoc=await firestore('testKeys/'+encodeURIComponent(id),token,env,'GET');
   const answers=decodeValue(keyDoc.fields?.answers);
