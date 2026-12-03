@@ -181,7 +181,7 @@ async function verifyPendingActions(token,uid,env) {
   if(!valid) throw new Error('The approval signature is invalid. Please prepare the notice change again.');
   let payload;
   try { payload=JSON.parse(new TextDecoder().decode(fromBase64url(parts[0]))); } catch { throw new Error('The approval payload is invalid.'); }
-  if(payload.uid!==uid||!Number.isFinite(payload.exp)||payload.exp<Date.now()||!Array.isArray(payload.actions)||!payload.actions.length||payload.actions.length>5) throw new Error('The approval has expired or is not valid for this administrator. Please prepare the notice change again.');
+  if(payload.uid!==uid||!Number.isFinite(payload.exp)||payload.exp<Date.now()||!Array.isArray(payload.actions)||!payload.actions.length||payload.actions.length!==1) throw new Error('The approval has expired or is not valid for this administrator. Please prepare the notice change again.');
   for(const action of payload.actions) {
     if(!action||!action.args) throw new Error('This approval contains an unsupported action.');
     if(action.name==='delete_site_record') { if(!DELETE_COLLECTIONS.has(action.args.collection)) throw new Error('Deletion is not allowed for this collection.'); }
@@ -230,6 +230,7 @@ async function executeApprovedAction(action,token,identity,env,nonce) {
     const collection=args.collection,id=String(args.documentId||'');
     if(!DELETE_COLLECTIONS.has(collection)||!id||id.includes('/')||id.length>180) throw new Error('Invalid or unsupported deletion target.');
     const existing=await firestore(collection+'/'+encodeURIComponent(id),token,env,'GET');
+    if(!args.expectedUpdateTime||existing.updateTime!==args.expectedUpdateTime) throw new Error('This record changed after the review was prepared. Please review the latest record and prepare deletion again.');
     const record=decodeDoc(existing);
     await firestore(collection+'/'+encodeURIComponent(id),token,env,'DELETE');
     return {deleted:true,collection,record};
@@ -247,6 +248,11 @@ async function executeApprovedAction(action,token,identity,env,nonce) {
     const fields={}; for(const [k,v] of Object.entries(clean)) fields[k]=encodeValue(v);
     const saved=await firestore('notices/'+id,token,env,'PATCH',{fields});
     return {created:true,collection:'notices',record:decodeDoc(saved)};
+  }
+  if(action.name==='update_site_record'&&args.collection==='notices') {
+    const id=String(args.documentId||'');
+    const latest=await firestore('notices/'+encodeURIComponent(id),token,env,'GET');
+    if(!args.expectedUpdateTime||latest.updateTime!==args.expectedUpdateTime) throw new Error('This notice changed after the review was prepared. Please review the latest notice and prepare the update again.');
   }
   return executeAction(action,token,identity,env);
 }
@@ -489,22 +495,26 @@ async function chat(body,token,identity,env) {
           if(pendingActions.length>=1) throw new Error('Prepare one deletion at a time so the exact target can be reviewed.');
           const collection=args.collection,id=String(args.documentId||'');
           if(!DELETE_COLLECTIONS.has(collection)||!id||id.includes('/')||id.length>180) throw new Error('This content type or record ID cannot be deleted by JanAI.');
-          const currentRecord=decodeDoc(await firestore(collection+'/'+encodeURIComponent(id),token,env,'GET'));
-          pendingActions.push({approvalToken:await signPendingActions({uid:identity.uid,exp:Date.now()+5*60*1000,nonce:crypto.randomUUID(),actions:[{name,args:{collection,documentId:id}}]},env),summary:'Signed single-record deletion approval; expires in five minutes.',preview:{operation:'Delete',collection,record:currentRecord}});
+          const currentDoc=await firestore(collection+'/'+encodeURIComponent(id),token,env,'GET');
+          const currentRecord=decodeDoc(currentDoc);
+          if(!currentDoc.updateTime) throw new Error('Firestore did not return a record version. Please try again.');
+          pendingActions.push({approvalToken:await signPendingActions({uid:identity.uid,exp:Date.now()+5*60*1000,nonce:crypto.randomUUID(),actions:[{name,args:{collection,documentId:id,expectedUpdateTime:currentDoc.updateTime}}]},env),summary:'Signed single-record deletion approval; expires in five minutes.',preview:{operation:'Delete',collection,record:currentRecord}});
           result={awaitingAdministratorConfirmation:true,summary:'Prepared deletion of one exact content record. Nothing has been deleted; review the exact record shown in the confirmation panel and press Confirm Action only if correct.',currentRecord};
         }
         else if(name==='create_site_record'||name==='update_site_record'||name==='create_secure_test') {
           if((name==='create_site_record'||name==='update_site_record') && args.collection==='notices') {
             if(pendingActions.length>=1)throw new Error('Please prepare one public notice change at a time so each approval is clear and independently verified.');
             const mode=name==='create_site_record'?'create':'update';
-            let currentNotice=null;
+            let currentNotice=null,expectedUpdateTime=null;
             if(mode==='update') {
               const id=String(args.documentId||'');
               if(!id||id.includes('/')||id.length>180)throw new Error('Invalid notice ID.');
-              currentNotice=decodeDoc(await firestore(`notices/${encodeURIComponent(id)}`,token,env,'GET'));
+              const currentDoc=await firestore(`notices/${encodeURIComponent(id)}`,token,env,'GET');
+              currentNotice=decodeDoc(currentDoc); expectedUpdateTime=currentDoc.updateTime;
+              if(!expectedUpdateTime)throw new Error('Firestore did not return a notice version. Please try again.');
             }
             const data=validateData('notices',args.data,identity.uid,mode);
-            const normalized={...args,data};
+            const normalized={...args,data,...(expectedUpdateTime?{expectedUpdateTime}:{})};
             delete normalized.data.createdAt; delete normalized.data.createdBy; delete normalized.data.published;
             pendingActions.push({approvalToken:await signPendingActions({uid:identity.uid,exp:Date.now()+5*60*1000,nonce:crypto.randomUUID(),actions:[{name,args:normalized}]},env),summary:'Signed notice approval; expires in five minutes.',preview:{operation:mode==='create'?'Create notice':'Update notice',collection:'notices',documentId:args.documentId||null,currentRecord:currentNotice,proposedFields:data}});
             result={awaitingAdministratorConfirmation:true,summary:mode==='create'
