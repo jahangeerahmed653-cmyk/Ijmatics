@@ -48,6 +48,9 @@ export default {
       if (url.pathname === "/unsubscribe" && request.method === "POST") {
         return await unsubscribePost(request, env);
       }
+      if (url.pathname === "/api/mcq" && request.method === "POST") {
+        return await mcqApi(request, env);
+      }
       if (url.pathname === "/api/campaign" && request.method === "POST") {
         return await campaignApi(request, env, ctx);
       }
@@ -388,6 +391,147 @@ async function sendBrevo({ to, subject, textContent, htmlContent }, env) {
     throw e;
   }
   return d;
+}
+
+/* Smart MCQ API — AI parsing and student approval queue */
+async function mcqApi(request, env) {
+  let claims;
+  try {
+    const match = (request.headers.get("Authorization") || "").match(/^Bearer\s+(.+)$/i);
+    if (!match) return json({ error: "Sign in before using Smart MCQ." }, 401);
+    claims = await verifyIdToken(match[1], env);
+  } catch (e) {
+    return json({ error: e.message || "Authentication failed." }, 401);
+  }
+  let body;
+  try { body = await request.json(); } catch {
+    return json({ error: "Invalid JSON request." }, 400);
+  }
+  const action = String(body.action || "");
+  const email = String(claims.email || "").toLowerCase();
+  const isAdmin = !!claims.email_verified &&
+    email === String(env.IJMATICS_ADMIN_EMAIL || ADMIN_DEFAULT).trim().toLowerCase();
+  if (["parse", "pending", "approve", "reject"].includes(action) && !isAdmin) {
+    return json({ error: "Only the verified Ijmatics administrator can perform this action." }, 403);
+  }
+
+  if (action === "parse" || action === "submit") {
+    const rawText = String(body.text || "").trim();
+    if (!rawText || rawText.length > 25000) {
+      return json({ error: "Paste MCQ text (maximum 25,000 characters)." }, 400);
+    }
+    try {
+      const questions = await parseMcqText(rawText, env);
+      if (!questions.length) return json({ error: "No MCQs could be identified. Include question text and options." }, 422);
+      if (action === "parse") return json({ ok: true, questions });
+      const id = crypto.randomUUID();
+      await createRecipient("mcqSubmissions/" + id, {
+        uid: claims.sub,
+        email: email,
+        displayName: String(claims.name || claims.email || "Student").slice(0, 100),
+        rawText,
+        questions,
+        status: "pending",
+        createdAt: new Date().toISOString()
+      }, env);
+      return json({ ok: true, id, count: questions.length, message: "Your MCQs were submitted for administrator review." });
+    } catch (e) {
+      console.error("Smart MCQ parse failed:", safeError(e));
+      return json({ error: e.message || "MCQ parsing failed." }, e.status || 502);
+    }
+  }
+
+  if (action === "pending") {
+    try {
+      const docs = await listDocs("mcqSubmissions", env, 200);
+      const submissions = docs
+        .filter(x => x.data.status === "pending")
+        .sort((a, b) => String(b.data.createdAt || "").localeCompare(String(a.data.createdAt || "")))
+        .slice(0, 100)
+        .map(x => ({
+          id: x.id, email: x.data.email || "", displayName: x.data.displayName || "Student",
+          count: Array.isArray(x.data.questions) ? x.data.questions.length : 0,
+          createdAt: x.data.createdAt || "", rawText: x.data.rawText || "",
+          questions: Array.isArray(x.data.questions) ? x.data.questions : []
+        }));
+      return json({ ok: true, submissions });
+    } catch (e) {
+      return json({ error: e.message || "Could not load submissions." }, 502);
+    }
+  }
+
+  if (action === "approve" || action === "reject") {
+    const id = String(body.id || "").trim();
+    if (!/^[a-f0-9-]{20,40}$/i.test(id)) return json({ error: "Invalid submission ID." }, 400);
+    try {
+      const doc = await getDoc("mcqSubmissions/" + id, env);
+      if (!doc) return json({ error: "Submission not found." }, 404);
+      if (doc.data.status !== "pending") return json({ error: "This submission has already been reviewed." }, 409);
+      const status = action === "approve" ? "approved" : "rejected";
+      await patchDoc("mcqSubmissions/" + id, {
+        status, reviewedAt: new Date().toISOString(), reviewedBy: email
+      }, env, doc.updateTime);
+      return json({
+        ok: true, status,
+        questions: Array.isArray(doc.data.questions) ? doc.data.questions : [],
+        message: status === "approved" ? "Submission approved. Review the questions and publish through the existing test editor." : "Submission rejected."
+      });
+    } catch (e) {
+      return json({ error: e.message || "Could not update submission." }, 502);
+    }
+  }
+  return json({ error: "Unknown Smart MCQ action." }, 400);
+}
+
+async function parseMcqText(rawText, env) {
+  const apiKey = headerValue(setting(env, "OPENAI_API_KEY"), "OPENAI_API_KEY");
+  const model = String(env.OPENAI_MODEL || "gpt-4o-mini").trim();
+  const prompt = [
+    "Extract only multiple-choice questions from the supplied text.",
+    "Return one JSON object with a single property: questions, an array.",
+    "Each question must have: question (string), options (exactly four strings in A,B,C,D order), answer (A/B/C/D or null), explanation (string).",
+    "Preserve the source wording and option wording. Do not create, rewrite, complete, or guess questions or options.",
+    "If an option is absent, do not invent it; skip that incomplete question.",
+    "If the correct answer is not explicitly supplied or unambiguously marked in the source, set answer to null. Never guess an answer.",
+    "If no explanation is supplied, use an empty string. Do not invent explanations.",
+    "Ignore headings, answer-key-only lines, and unrelated prose. Keep question order. Return at most 80 questions.",
+    "Output valid JSON only."
+  ].join(" ");
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: prompt },
+        { role: "user", content: rawText }
+      ]
+    })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const err = new Error(data.error?.message || "OpenAI could not parse the MCQs.");
+    err.status = response.status === 401 ? 503 : 502;
+    throw err;
+  }
+  const content = data.choices?.[0]?.message?.content || "";
+  let parsed;
+  try { parsed = JSON.parse(content); } catch {
+    throw new Error("AI returned an unreadable response. Please try a shorter paste.");
+  }
+  if (!Array.isArray(parsed.questions)) throw new Error("AI response did not contain a questions list.");
+  return parsed.questions.slice(0, 80).map(q => {
+    const options = Array.isArray(q.options) ? q.options.slice(0, 4).map(x => String(x || "").trim()) : [];
+    const letter = String(q.answer || "").trim().toUpperCase();
+    return {
+      question: String(q.question || "").trim().slice(0, 2000),
+      options,
+      answer: /^[ABCD]$/.test(letter) ? letter : null,
+      explanation: String(q.explanation || "").trim().slice(0, 3000)
+    };
+  }).filter(q => q.question && q.options.length === 4 && q.options.every(Boolean));
 }
 
 /* Campaign API used by admin-management.js */
