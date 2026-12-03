@@ -1,5 +1,5 @@
 /**
- * IJMATICS EMAIL WORKER
+ * IRMATICS EMAIL WORKER
  * Cloudflare Worker: admin test email, student campaigns, scheduling, unsubscribe.
  *
  * Required Cloudflare secrets:
@@ -14,7 +14,7 @@
  *   CAMPAIGNS_PAUSED           Defaults to true; set to false only after testing
  *
  * Optional variables:
- *   BREVO_SENDER_NAME          Defaults to "Ijmatics"
+ *   BREVO_SENDER_NAME          Defaults to "Irmatics"
  *   IJMATICS_ADMIN_EMAIL       Defaults to "jahangeerahmedu@gmail.com"
  *   FIREBASE_PROJECT_ID        Defaults to "ijmatics"
  *
@@ -49,7 +49,7 @@ export default {
     if (request.method === "OPTIONS") return response(null, 204);
     try {
       if (url.pathname === "/health" && request.method === "GET") {
-        return json({ ok: true, service: "ijmatics-email-scheduler" });
+        return json({ ok: true, service: "irmatics-email-scheduler" });
       }
       if (url.pathname === "/unsubscribe" && request.method === "GET") {
         return html(await unsubscribePage(url.searchParams.get("uid") || "", url.searchParams.get("token") || "", env));
@@ -177,7 +177,7 @@ async function verifyIdToken(token, env) {
   const now = Math.floor(Date.now() / 1000);
   if (h.alg !== "RS256" || !h.kid ||
       p.aud !== project || p.iss !== `https://securetoken.google.com/${project}` ||
-      !p.sub || p.sub.length > 128 || !p.exp || p.exp <= now ||
+      typeof p.sub !== "string" || !p.sub || p.sub.length > 128 || !p.exp || p.exp <= now ||
       !p.iat || p.iat > now + 300) {
     throw new Error("Your sign-in token is expired or invalid. Sign in again.");
   }
@@ -200,7 +200,7 @@ async function verifyAdmin(request, env) {
   const claims = await verifyIdToken(match[1], env);
   const expected = String(env.IJMATICS_ADMIN_EMAIL || ADMIN_DEFAULT).trim().toLowerCase();
   if (!claims.email_verified || String(claims.email || "").toLowerCase() !== expected) {
-    throw new Error("Only the verified Ijmatics administrator can use this service.");
+    throw new Error("Only the verified Irmatics administrator can use this service.");
   }
   return claims;
 }
@@ -302,7 +302,7 @@ async function firestore(pathOrUrl, env, options = {}) {
     const parsed = new URL(input);
     const expectedPrefix = `/v1/projects/${project(env)}/databases/(default)/documents`;
     if (parsed.protocol !== "https:" || parsed.hostname !== "firestore.googleapis.com" ||
-        !parsed.pathname.startsWith(expectedPrefix)) {
+        !(parsed.pathname === expectedPrefix || parsed.pathname.startsWith(expectedPrefix + "/"))) {
       throw new Error("Firestore URL must target this project's Firestore documents endpoint.");
     }
     url = parsed.toString();
@@ -397,15 +397,15 @@ async function createRecipient(path, data, env) {
 
 async function sendBrevo({ to, subject, textContent, htmlContent }, env) {
   // Remove accidental copy/paste whitespace before using the key as an HTTP header.
-  const apiKey = headerValue(setting(env, "BREVO_API_KEY").replace(/[ \t\r\n]+/g, ""), "BREVO_API_KEY");
+  const apiKey = headerValue(setting(env, "BREVO_API_KEY"), "BREVO_API_KEY");
   const sender = headerValue(setting(env, "BREVO_SENDER_EMAIL"), "BREVO_SENDER_EMAIL");
   if (!validEmail(sender)) throw new Error("BREVO_SENDER_EMAIL must be a verified email address.");
-  const senderName = String(env.BREVO_SENDER_NAME || "Ijmatics").trim();
+  const senderName = String(env.BREVO_SENDER_NAME || "Irmatics").trim();
   const r = await fetch(BREVO_URL, {
     method: "POST",
     headers: { accept: "application/json", "content-type": "application/json", "api-key": apiKey },
     body: JSON.stringify({
-      sender: { name: senderName || "Ijmatics", email: sender },
+      sender: { name: senderName || "Irmatics", email: sender },
       to: [{ email: to }],
       subject,
       textContent,
@@ -448,8 +448,8 @@ async function campaignApi(request, env, ctx) {
       if (!validEmail(testRecipient)) throw new Error("IJMATICS_ADMIN_EMAIL must be a valid administrator email address.");
       await sendBrevo({
         to: testRecipient,
-        subject: `[Ijmatics test] ${subject}`,
-        textContent: `${message}\n\nThis is an administrator test email. It was not sent to students.`,
+        subject: `[Irmatics test] ${subject}`,
+        textContent: `${message}\n\nThis is an Irmatics administrator test email. It was not sent to students.`,
         htmlContent: `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>${escapeHtml(message).replace(/\n/g, "<br>")}</p><hr><p style="color:#777;font-size:12px">Administrator test email. No students were emailed.</p></div>`
       }, env);
       return json({ ok: true, message: `Test email accepted by Brevo for ${testRecipient}.` });
@@ -689,8 +689,8 @@ async function sendRecipientBatch(id, env, lease) {
 
     const campaign = currentCampaign.data;
     const unsubscribe = await unsubscribeUrl(recipient.id, env);
-    const plain = `${campaign.message}\n\nTo stop receiving Ijmatics email announcements, unsubscribe here:\n${unsubscribe}`;
-    const rich = `<div style="font-family:Arial,sans-serif;line-height:1.65;color:#222"><p>Hello ${escapeHtml(displayName)},</p><div>${escapeHtml(campaign.message).replace(/\n/g, "<br>")}</div><hr><p style="font-size:12px;color:#666">You are receiving this message because you have an Ijmatics student account. <a href="${escapeHtml(unsubscribe)}">Unsubscribe</a></p></div>`;
+    const plain = `${campaign.message}\n\nTo stop receiving Irmatics email announcements, unsubscribe here:\n${unsubscribe}`;
+    const rich = `<div style="font-family:Arial,sans-serif;line-height:1.65;color:#222"><p>Hello ${escapeHtml(displayName)},</p><div>${escapeHtml(campaign.message).replace(/\n/g, "<br>")}</div><hr><p style="font-size:12px;color:#666">You are receiving this message because you have an Irmatics student account. <a href="${escapeHtml(unsubscribe)}">Unsubscribe</a></p></div>`;
 
     try {
       const result = await sendBrevo({
@@ -798,9 +798,9 @@ async function unsubscribeUrl(uid, env) {
 async function unsubscribePage(uid, token, env) {
   const ok = await validUnsubscribe(uid, token, env).catch(() => false);
   if (!ok) {
-    return "<!doctype html><html><meta charset='utf-8'><title>Ijmatics unsubscribe</title><body style='font-family:Arial;padding:32px'><h2>Invalid unsubscribe link</h2><p>Please use the link from your Ijmatics email.</p></body></html>";
+    return "<!doctype html><html><meta charset='utf-8'><title>Irmatics unsubscribe</title><body style='font-family:Arial;padding:32px'><h2>Invalid unsubscribe link</h2><p>Please use the link from your Irmatics email.</p></body></html>";
   }
-  return `<!doctype html><html><meta charset="utf-8"><title>Unsubscribe from Ijmatics</title><body style="font-family:Arial,sans-serif;max-width:560px;margin:50px auto;padding:20px;line-height:1.6"><h2>Ijmatics email preferences</h2><p>Confirm that you want to stop receiving Ijmatics email announcements.</p><form method="post" action="/unsubscribe"><input type="hidden" name="uid" value="${escapeHtml(uid)}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button style="padding:12px 18px;background:#007b83;color:white;border:0;border-radius:6px">Unsubscribe</button></form></body></html>`;
+  return `<!doctype html><html><meta charset="utf-8"><title>Unsubscribe from Irmatics</title><body style="font-family:Arial,sans-serif;max-width:560px;margin:50px auto;padding:20px;line-height:1.6"><h2>Irmatics email preferences</h2><p>Confirm that you want to stop receiving Ijmatics email announcements.</p><form method="post" action="/unsubscribe"><input type="hidden" name="uid" value="${escapeHtml(uid)}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button style="padding:12px 18px;background:#007b83;color:white;border:0;border-radius:6px">Unsubscribe</button></form></body></html>`;
 }
 async function unsubscribePost(request, env) {
   let uid = "", token = "";
@@ -823,7 +823,7 @@ async function unsubscribePost(request, env) {
       emailUnsubscribed: true,
       emailUnsubscribedAt: new Date()
     }, env);
-    return html("<!doctype html><html><meta charset='utf-8'><body style='font-family:Arial,sans-serif;max-width:560px;margin:50px auto;padding:20px;line-height:1.6'><h2>You have been unsubscribed</h2><p>You will no longer receive Ijmatics email announcements.</p></body></html>");
+    return html("<!doctype html><html><meta charset='utf-8'><body style='font-family:Arial,sans-serif;max-width:560px;margin:50px auto;padding:20px;line-height:1.6'><h2>You have been unsubscribed</h2><p>You will no longer receive Irmatics email announcements.</p></body></html>");
   } catch (e) {
     return html(`<p>We could not update your preferences: ${escapeHtml(e.message)}</p>`, 500);
   }
