@@ -195,7 +195,7 @@ login = async function () {
   if (adminAccount()) showPage('admin-dashboard');
 };
 
-// IJMATICS — ADMIN-ONLY SINGLE EMAIL TEST
+// IRMATICS — ADMIN-ONLY SINGLE EMAIL TEST
 (function addIjmaticsEmailTestControl() {
   if (document.getElementById('ijmatics-email-test-card')) return;
 
@@ -209,13 +209,13 @@ login = async function () {
 
   const description = document.createElement('p');
   description.textContent =
-    'Send exactly one test email to jahangeerahmed653@gmail.com. No students will be contacted.';
+    'Send exactly one test email to jahangeerahmedu@gmail.com. No students will be contacted.';
 
   const subject = document.createElement('input');
   subject.id = 'ijmatics-test-subject';
   subject.className = 'field';
   subject.placeholder = 'Email subject';
-  subject.value = 'Ijmatics test email';
+  subject.value = 'Irmatics test email';
   subject.maxLength = 150;
 
   const message = document.createElement('textarea');
@@ -223,7 +223,7 @@ login = async function () {
   message.className = 'field';
   message.rows = 4;
   message.value =
-    'This is a test email from Ijmatics. No students were contacted.';
+    'This is a test email from Irmatics. No students were contacted.';
 
   const button = document.createElement('button');
   button.type = 'button';
@@ -252,7 +252,7 @@ login = async function () {
     }
 
     if (!confirm(
-      'Send exactly one test email to jahangeerahmed653@gmail.com?'
+      'Send exactly one test email to jahangeerahmedu@gmail.com?'
     )) return;
 
     button.disabled = true;
