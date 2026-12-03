@@ -166,7 +166,7 @@ test("deletes only one allowed record after an explicit signed confirmation", as
   ]);
   h.documents.set("notices/notice-old-1",{
     name:"projects/ijmatics/databases/(default)/documents/notices/notice-old-1",
-    fields:{title:{stringValue:"Old notice"},body:{stringValue:"Expired schedule"}}
+    updateTime:"2026-12-04T10:00:00Z",fields:{title:{stringValue:"Old notice"},body:{stringValue:"Expired schedule"}}
   });
 
   const denied=await call({message:"Do not delete the old notice",history:[]});
@@ -179,6 +179,8 @@ test("deletes only one allowed record after an explicit signed confirmation", as
   assert.equal(prepared.data.pendingActions.length,1);
   assert.ok(h.documents.has("notices/notice-old-1"));
   const token=prepared.data.pendingActions[0].approvalToken;
+  assert.equal(prepared.data.pendingActions[0].preview.operation,"Delete");
+  assert.equal(prepared.data.pendingActions[0].preview.record.title,"Old notice");
 
   const forged=await call({approveChanges:true,pendingActions:[{name:"delete_site_record",args:{collection:"notices",documentId:"notice-old-1"}}]});
   assert.equal(forged.status,400);
@@ -231,6 +233,57 @@ test("publishes only a verified secure draft after an explicit instruction", asy
   assert.equal(published.status,200);
   assert.equal(h.documents.get("tests/test-draft-2").fields.published.booleanValue,true);
   assert.match(published.data.actions[0],/Published secure test/);
+});
+
+test("notice update review shows current and proposed fields and rejects stale versions", async()=>{
+  const h=harness([
+    [{functionCall:{name:"update_site_record",args:{collection:"notices",documentId:"notice-2",data:{title:"Revised notice"}}}}],
+    [{text:"I prepared the notice update for review."}]
+  ]);
+  h.documents.set("notices/notice-2",{name:"projects/ijmatics/databases/(default)/documents/notices/notice-2",updateTime:"2026-12-04T10:00:00Z",fields:{
+    title:{stringValue:"Original notice"},body:{stringValue:"Original body"}
+  }});
+  const prepared=await call({message:"Update notice notice-2 title to Revised notice",history:[]});
+  assert.equal(prepared.status,200);
+  const preview=prepared.data.pendingActions[0].preview;
+  assert.equal(preview.currentRecord.title,"Original notice");
+  assert.equal(preview.proposedFields.title,"Revised notice");
+  assert.equal(prepared.data.pendingActions[0].approvalToken.split(".").length,2);
+
+  h.documents.get("notices/notice-2").updateTime="2026-12-04T10:01:00Z";
+  const confirmed=await call({approveChanges:true,approvalToken:prepared.data.pendingActions[0].approvalToken});
+  assert.equal(confirmed.status,400);
+  assert.equal(h.documents.get("notices/notice-2").fields.title.stringValue,"Original notice");
+});
+
+test("deletion approval is invalidated if the reviewed record changes", async()=>{
+  const h=harness([
+    [{functionCall:{name:"delete_site_record",args:{collection:"notices",documentId:"notice-stale"}}}],
+    [{text:"Prepared deletion review."}]
+  ]);
+  h.documents.set("notices/notice-stale",{name:"projects/ijmatics/databases/(default)/documents/notices/notice-stale",updateTime:"2026-12-04T10:00:00Z",fields:{
+    title:{stringValue:"Reviewed title"},body:{stringValue:"Reviewed body"}
+  }});
+  const prepared=await call({message:"Delete notice notice-stale",history:[]});
+  const token=prepared.data.pendingActions[0].approvalToken;
+  h.documents.get("notices/notice-stale").updateTime="2026-12-04T10:02:00Z";
+  const confirmed=await call({approveChanges:true,approvalToken:token});
+  assert.equal(confirmed.status,400);
+  assert.ok(h.documents.has("notices/notice-stale"));
+});
+
+test("Gemini receives function responses using the function role", async()=>{
+  const h=harness([
+    [{functionCall:{name:"list_site_records",args:{collection:"notices",limit:5}}}],
+    [{text:"I found the notices."}]
+  ]);
+  h.documents.set("notices/notice-a",{name:"projects/ijmatics/databases/(default)/documents/notices/notice-a",fields:{title:{stringValue:"A notice"}}});
+  const result=await call({message:"Show notices",history:[]});
+  assert.equal(result.status,200);
+  const modelCalls=h.calls.filter(x=>x.url.includes("generativelanguage.googleapis.com"));
+  const responseContent=modelCalls[1].body.contents.find(x=>x.role==="function");
+  assert.ok(responseContent);
+  assert.equal(responseContent.parts[0].functionResponse.name,"list_site_records");
 });
 
 test("notice approval is signed, admin-bound, and cannot be forged by the browser", async()=>{
