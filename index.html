@@ -173,6 +173,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
     <li data-page="chat" onclick="showPage('chat')"><i class="fa-solid fa-comment-dots"></i> Chat</li>
     <li data-page="doubts" onclick="showPage('doubts')"><i class="fa-solid fa-circle-question"></i> Subject Doubts</li>
     <li data-page="community" onclick="showPage('community')"><i class="fa-solid fa-users"></i> Student Community</li>
+    <li data-page="smart-mcq" onclick="showPage('smart-mcq')"><i class="fa-solid fa-wand-magic-sparkles"></i> Smart MCQ</li>
     <li data-page="admin" onclick="showPage('admin')"><i class="fa-solid fa-file-invoice"></i> Admin Issues</li>
   </ul>
   <div class="nav-label" id="admin-nav-label" style="display:none">Administration</div>
@@ -325,6 +326,37 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
   <div class="card"><h3 style="font-size:15px;margin-bottom:6px">Manage MCQ tests</h3><p class="subtitle" style="margin-top:0;margin-bottom:10px">Edit, publish, unpublish, release answers or delete tests.</p><button class="btn btn-secondary" style="margin-bottom:10px" onclick="s1SecureOldTests()">Secure existing tests (hide answers from students)</button><div id="admin-tests-list" class="empty">Loading tests…</div></div>
   <div class="card"><h3 style="font-size:15px;margin-bottom:12px">Published notices</h3><div id="admin-notices-list" class="empty">Loading notices…</div></div>
   <div class="card"><h3 style="font-size:15px;margin-bottom:12px">Saved resources</h3><div id="admin-materials-list" class="empty">Loading resources…</div></div>
+</section>
+<section id="page-smart-mcq" class="content page">
+  <h1 class="title">Smart MCQ</h1>
+  <p class="subtitle">Turn pasted MCQ text into structured questions. Student submissions go to the administrator for review.</p>
+  <div class="card" id="smart-mcq-student-card">
+    <h3 style="font-size:15px;margin-bottom:8px">Submit MCQs for review</h3>
+    <p class="subtitle" style="margin-top:0">Paste your MCQs with options and answers if available. You cannot publish tests directly.</p>
+    <textarea id="sm-student-text" class="field" rows="9" maxlength="25000" placeholder="Paste MCQs here..."></textarea>
+    <button class="btn" id="sm-submit" type="button" style="margin-top:10px">Submit for admin approval</button>
+    <small id="sm-student-status" style="display:block;margin-top:8px" aria-live="polite"></small>
+  </div>
+  <div class="card" id="smart-mcq-admin-card" style="display:none">
+    <h3 style="font-size:15px;margin-bottom:8px">Admin — AI MCQ parser</h3>
+    <p class="subtitle" style="margin-top:0">Parse your own MCQs, review the extracted answers, then load them into the existing test editor. AI does not invent missing answer keys.</p>
+    <textarea id="sm-admin-text" class="field" rows="8" maxlength="25000" placeholder="Paste MCQs for parsing..."></textarea>
+    <button class="btn" id="sm-parse" type="button" style="margin-top:10px">Parse and preview</button>
+    <small id="sm-admin-status" style="display:block;margin-top:8px" aria-live="polite"></small>
+    <div id="sm-preview" style="margin-top:12px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn btn-secondary" id="sm-load-preview" type="button" disabled>Load preview into test editor</button>
+      <button class="btn btn-secondary" id="sm-open-tests" type="button">Open existing MCQ test editor</button>
+    </div>
+  </div>
+  <div class="card" id="smart-mcq-review-card" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <h3 style="font-size:15px;margin:0">Student submissions</h3>
+      <button class="btn btn-secondary" id="sm-refresh" type="button">Refresh submissions</button>
+    </div>
+    <div id="sm-pending-list" style="margin-top:10px"><small>Load submissions to review.</small></div>
+    <div id="sm-review-preview" style="margin-top:12px"></div>
+  </div>
 </section>
 <section id="page-profile" class="content page">
   <h1 class="title">Update Profile</h1><div class="card"><div class="avatar-place"><i class="fa-regular fa-image"></i></div><div class="form-group"><label>Full name</label><input id="profile-name" class="field" value="Student"></div><div class="form-group"><label>Email or phone</label><input id="profile-contact" class="field" placeholder="Your contact details"></div><button class="btn" onclick="saveProfile()">Save profile</button></div>
@@ -1439,6 +1471,7 @@ showPage=function(name){s2ShowPageOrig3(name);if(name==='live'&&signedInUser)s2L
 
 </script>
 <script src="/admin-management.js"></script>
+<script src="/smart-mcq.js"></script>
 <script>
 /* ===== Additive: bulk-paste MCQ importer (Admin → MCQ Test Manager) =====
    Parses pasted text and fills the existing MCQ question cards via addAdminQuestion().
