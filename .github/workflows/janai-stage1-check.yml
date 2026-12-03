@@ -42,6 +42,8 @@ jobs:
           grep -q 'SUBJECT_CHAPTERS' backups/janaiworker-proposed-stage1.js
           grep -q 'The subject or chapter does not match Ijmatics' backups/janaiworker-proposed-stage1.js
           grep -q 'needs an explanation' backups/janaiworker-proposed-stage1.js
+          grep -q "name:'publish_secure_test'" backups/janaiworker-proposed-stage1.js
+          grep -q 'Publishing requires your explicit instruction' backups/janaiworker-proposed-stage1.js
           if grep -q 'body.pendingActions' backups/janaiworker-proposed-stage1.js; then
             echo 'Unsafe browser-supplied pending actions remain in the Worker.'
             exit 1
