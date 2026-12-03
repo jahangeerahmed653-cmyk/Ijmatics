@@ -37,6 +37,7 @@ jobs:
           grep -q 'approvalToken});' ai-assistant.js
           grep -q 'SUBJECT_CHAPTERS' backups/janaiworker-proposed-stage1.js
           grep -q 'The subject or chapter does not match Ijmatics' backups/janaiworker-proposed-stage1.js
+          grep -q 'needs an explanation' backups/janaiworker-proposed-stage1.js
           if grep -q 'body.pendingActions' backups/janaiworker-proposed-stage1.js; then
             echo 'Unsafe browser-supplied pending actions remain in the Worker.'
             exit 1
