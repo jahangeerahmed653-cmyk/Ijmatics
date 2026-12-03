@@ -371,10 +371,11 @@ async function chat(body,token,identity,env) {
           if((name==='create_site_record'||name==='update_site_record') && args.collection==='notices') {
             if(pendingActions.length>=5)throw new Error('Too many changes in one request. Please split the task.');
             const mode=name==='create_site_record'?'create':'update';
+            let currentNotice=null;
             if(mode==='update') {
               const id=String(args.documentId||'');
               if(!id||id.includes('/')||id.length>180)throw new Error('Invalid notice ID.');
-              await firestore(`notices/${encodeURIComponent(id)}`,token,env,'GET');
+              currentNotice=decodeDoc(await firestore(`notices/${encodeURIComponent(id)}`,token,env,'GET'));
             }
             const data=validateData('notices',args.data,identity.uid,mode);
             const normalized={...args,data};
@@ -382,7 +383,7 @@ async function chat(body,token,identity,env) {
             pendingActions.push({name,args:normalized});
             result={awaitingAdministratorConfirmation:true,summary:mode==='create'
               ?'Prepared a public notice for review. Nothing has been saved; press Confirm Save only after checking the wording.'
-              :'Prepared an update to an existing public notice for review. Nothing has been saved; press Confirm Save only after checking the changes.'};
+              :'Prepared an update to an existing public notice for review. Nothing has been saved; press Confirm Save only after checking the changes.',...(currentNotice?{currentRecord:currentNotice}:{})};
           } else {
             const saved=await executeAction({name,args},token,identity,env);
             const record=saved.record||{};
