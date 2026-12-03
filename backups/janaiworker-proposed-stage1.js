@@ -458,7 +458,7 @@ async function chat(body,token,identity,env) {
       const result=await executeApprovedAction(p,token,identity,env,approval.nonce);
       actions.push(result.alreadySaved ? 'This approved notice creation was already saved; no duplicate was created.' : result.deleted ? 'Deleted '+result.collection+' record '+result.record.id+'.' : (result.created?'Created':'Updated')+' '+result.collection+' record '+result.record.id+'.');
     }
-    return {reply:'Confirmed. The server-verified notice changes were saved to Irmatics.',actions,pendingActions:[]};
+    return {reply:'Confirmed. The server-verified action was completed in Irmatics.',actions,pendingActions:[]};
   }
   const contents=[];
   for(const h of (Array.isArray(body.history)?body.history:[]).slice(-10)) {
