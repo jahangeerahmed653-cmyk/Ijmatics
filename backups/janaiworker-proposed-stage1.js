@@ -114,7 +114,8 @@ function validateSecureTest(data) {
   if(!data||typeof data!=='object')throw new Error('Test details are missing.');
   let subject=String(data.subject||'').trim(),chapter=String(data.chapter||'').trim(); const title=String(data.title||'').trim();
   const subjectKey=Object.keys(SUBJECT_CHAPTERS).find(x=>x.toLowerCase()===subject.toLowerCase());
-  const chapterName=subjectKey&&SUBJECT_CHAPTERS[subjectKey].find(x=>x.toLowerCase()===chapter.toLowerCase());
+  let chapterName=subjectKey&&SUBJECT_CHAPTERS[subjectKey].find(x=>x.toLowerCase()===chapter.toLowerCase());
+  if(subjectKey==='Physics'&&!chapterName&&['ac circuit','ac circuits'].includes(chapter.toLowerCase()))chapterName='Alternating Current';
   if(!subjectKey||!chapterName)throw new Error('The subject or chapter does not match Ijmatics’ existing chapter list. Choose an existing subject and exact chapter name; the AI will not create a test under an invented chapter.');
   subject=subjectKey; chapter=chapterName;
   const questions=Array.isArray(data.questions)?data.questions:[],answers=Array.isArray(data.answers)?data.answers:[],explanations=Array.isArray(data.explanations)?data.explanations:[];
