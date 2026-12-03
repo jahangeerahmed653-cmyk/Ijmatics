@@ -57,7 +57,8 @@ function harness(modelParts) {
         return response(doc);
       }
       if(method==="PATCH") {
-        const doc={name:"projects/ijmatics/databases/(default)/documents/"+path,fields:JSON.parse(init.body).fields};
+        const prior=documents.get(path);
+        const doc={name:"projects/ijmatics/databases/(default)/documents/"+path,fields:{...(prior?.fields||{}),...JSON.parse(init.body).fields}};
         documents.set(path,doc);
         return response(doc);
       }
