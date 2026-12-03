@@ -23,7 +23,14 @@
     const area=el('ij-ai-confirm-area'); if(!area)return;
     area.replaceChildren();
     if(!pending.length)return;
-    const note=document.createElement('p'); note.textContent='Jan AI prepared '+pending.length+' action(s). Nothing has been saved or deleted yet. This signed approval expires in five minutes. Review the exact target and details above, then confirm only if correct.';
+    const note=document.createElement('p'); note.textContent='Jan AI prepared '+pending.length+' action(s). Nothing has been saved or deleted yet. This signed approval expires in five minutes. Review the exact record and proposed fields below, then confirm only if correct.';
+    const preview=pending[0]?.preview;
+    if(preview){
+      const heading=document.createElement('b'); heading.textContent=(preview.operation||'Review action')+' — '+(preview.collection||'content'); area.append(heading);
+      const details=document.createElement('pre'); details.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;padding:10px;border:1px solid var(--border,#ddd);border-radius:8px;background:var(--input-bg,#fff);font:12px/1.45 monospace';
+      details.textContent=JSON.stringify({documentId:preview.documentId||preview.record?.id||undefined,currentRecord:preview.currentRecord||preview.record||undefined,proposedFields:preview.proposedFields||undefined},null,2);
+      area.append(details);
+    }
     const btn=document.createElement('button'); btn.type='button'; btn.className='btn'; btn.textContent='Confirm Action'; btn.onclick=confirmPending;
     const cancel=document.createElement('button'); cancel.type='button'; cancel.className='btn btn-secondary'; cancel.style.marginLeft='8px'; cancel.textContent='Cancel'; cancel.onclick=()=>{pending=[];area.replaceChildren();status('Pending changes cancelled.');};
     area.append(note,btn,cancel);
