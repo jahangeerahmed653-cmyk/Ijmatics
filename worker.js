@@ -396,7 +396,8 @@ async function createRecipient(path, data, env) {
 /* Brevo */
 
 async function sendBrevo({ to, subject, textContent, htmlContent }, env) {
-  const apiKey = headerValue(setting(env, "BREVO_API_KEY"), "BREVO_API_KEY");
+  // Remove accidental copy/paste whitespace before using the key as an HTTP header.
+  const apiKey = headerValue(setting(env, "BREVO_API_KEY").replace(/[ \t\r\n]+/g, ""), "BREVO_API_KEY");
   const sender = headerValue(setting(env, "BREVO_SENDER_EMAIL"), "BREVO_SENDER_EMAIL");
   if (!validEmail(sender)) throw new Error("BREVO_SENDER_EMAIL must be a verified email address.");
   const senderName = String(env.BREVO_SENDER_NAME || "Ijmatics").trim();
@@ -599,7 +600,7 @@ async function processCampaign(id, env) {
     try {
       await patchDoc(path, {
         leaseToken: lease,
-        leaseUntil: new Date(Date.now() + 50 * 1000),
+        leaseUntil: new Date(Date.now() + 5 * 60 * 1000),
         status: c.snapshotComplete ? "sending" : "preparing",
         updatedAt: new Date()
       }, env, doc.updateTime);
