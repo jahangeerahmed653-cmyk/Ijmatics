@@ -191,14 +191,19 @@ async function verifyPendingActions(token,uid,env) {
 }
 
 function hasExplicitDeleteIntent(message) {
-  const text=String(message||'');
+  const text=String(message||'').trim();
   if(/\b(?:don't|dont|do not|never|not)\b[\s\S]{0,40}\b(?:delete|remove|erase)\b/i.test(text)) return false;
-  return /\b(?:delete|remove|erase)\b/i.test(text);
+  return /^(?:(?:please|kindly)\\s+)?(?:delete|remove|erase)\\b/i.test(text)
+    || /^(?:can|could|would)\\s+you\\s+(?:(?:please|kindly)\\s+)?(?:delete|remove|erase)\\b/i.test(text)
+    || /^(?:i want you to|go ahead and)\\s+(?:delete|remove|erase)\\b/i.test(text);
 }
 function hasExplicitPublishIntent(message) {
-  const text=String(message||'');
+  const text=String(message||'').trim();
   if(/\b(?:don't|dont|do not|never|not)\b[\s\S]{0,40}\b(?:publish|make\s+(?:it\s+)?live|release\s+to\s+students)\b/i.test(text)) return false;
-  return /\b(?:publish|make\s+(?:it\s+)?live|release\s+to\s+students)\b/i.test(text);
+  return /^(?:(?:please|kindly)\\s+)?(?:publish|release)\\b/i.test(text)
+    || /^(?:(?:please|kindly)\\s+)?make\\s+(?:it|this|the test)\\s+live\\b/i.test(text)
+    || /^(?:can|could|would)\\s+you\\s+(?:(?:please|kindly)\\s+)?(?:publish|release)\\b/i.test(text)
+    || /^(?:i want you to|go ahead and)\\s+(?:publish|release)\\b/i.test(text);
 }
 async function publishSecureTest(documentId,token,identity,env) {
   const id=String(documentId||'');
