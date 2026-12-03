@@ -233,6 +233,33 @@ test("publishes only a verified secure draft after an explicit instruction", asy
   assert.equal(published.status,200);
   assert.equal(h.documents.get("tests/test-draft-2").fields.published.booleanValue,true);
   assert.match(published.data.actions[0],/Published secure test/);
+  const modelCalls=h.calls.filter(x=>x.url.includes("generativelanguage.googleapis.com"));
+  const functionResponse=modelCalls[3].body.contents.find(x=>x.role==="function");
+  assert.match(functionResponse.parts[0].functionResponse.response.summary,/secure test is now published/);
+});
+
+test("does not treat how-to questions as publish or delete commands", async()=>{
+  const publishHarness=harness([
+    [{functionCall:{name:"publish_secure_test",args:{documentId:"test-help"}}}],
+    [{text:"I can explain how to publish, but I will not publish from a how-to question."}]
+  ]);
+  publishHarness.documents.set("tests/test-help",{name:"projects/ijmatics/databases/(default)/documents/tests/test-help",fields:{
+    subject:{stringValue:"Physics"},chapter:{stringValue:"Alternating Current"},secured:{booleanValue:true},published:{booleanValue:false}
+  }});
+  const publishResult=await call({message:"How do I publish a test?",history:[]});
+  assert.equal(publishResult.status,200);
+  assert.equal(publishHarness.documents.get("tests/test-help").fields.published.booleanValue,false);
+  assert.equal(publishResult.data.actions.length,0);
+
+  const deleteHarness=harness([
+    [{functionCall:{name:"delete_site_record",args:{collection:"notices",documentId:"notice-help"}}}],
+    [{text:"I can explain how to delete a notice, but I will not prepare a deletion from a how-to question."}]
+  ]);
+  deleteHarness.documents.set("notices/notice-help",{name:"projects/ijmatics/databases/(default)/documents/notices/notice-help",updateTime:"2026-12-04T10:00:00Z",fields:{title:{stringValue:"Help notice"}}});
+  const deleteResult=await call({message:"How do I delete a notice?",history:[]});
+  assert.equal(deleteResult.status,200);
+  assert.equal(deleteResult.data.pendingActions.length,0);
+  assert.ok(deleteHarness.documents.has("notices/notice-help"));
 });
 
 test("notice update review shows current and proposed fields and rejects stale versions", async()=>{
