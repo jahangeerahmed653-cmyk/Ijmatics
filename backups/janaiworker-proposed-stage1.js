@@ -532,7 +532,7 @@ async function chat(body,token,identity,env) {
           }
         } else result={error:'This action is not supported.'};
       } catch(e) { result={error:e.message}; }
-      contents.push({role:'user',parts:[{functionResponse:{name,response:result}}]});
+      contents.push({role:'function',parts:[{functionResponse:{name,response:result}}]});
     }
   }
   return {reply:'I have prepared the response, but reached the tool-use limit. Please ask me to continue.',actions,pendingActions};
