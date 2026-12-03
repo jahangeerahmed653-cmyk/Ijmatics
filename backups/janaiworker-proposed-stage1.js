@@ -158,7 +158,7 @@ async function signPendingActions(payload,env) {
   return body+'.'+base64url(new Uint8Array(signature));
 }
 async function verifyPendingActions(token,uid,env) {
-  if(typeof token!=='string'||token.length>120000) throw new Error('The approval has expired or is invalid. Please prepare the notice change again.');
+  if(typeof token!=='string'||token.length>750000) throw new Error('The approval has expired or is invalid. Please prepare the notice change again.');
   const parts=token.split('.');
   if(parts.length!==2) throw new Error('The approval has expired or is invalid. Please prepare the notice change again.');
   const key=await approvalKey(env);
