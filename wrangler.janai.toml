@@ -1,10 +1,9 @@
-name = "janaiworker"
+name = "janaiworker-staging"
 main = "janaiworker.js"
 compatibility_date = "2026-12-04"
 workers_dev = true
 
 [vars]
-FIREBASE_PROJECT_ID = "ijmatics"
 GEMINI_MODEL = "gemini-3.8-flash"
 
 [ai]
