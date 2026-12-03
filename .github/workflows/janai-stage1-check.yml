@@ -3,7 +3,7 @@ name: JanAI Stage 1 source checks
 on:
   pull_request:
     paths:
-      - 'backups/janaiworker-proposed-stage1.js'
+      - 'janaiworker.js'
       - 'ai-assistant.js'
       - 'tests/janai-worker.test.mjs'
       - '.github/workflows/janai-stage1-check.yml'
@@ -11,7 +11,7 @@ on:
     branches:
       - feature/janai-autonomous-admin-stage1
     paths:
-      - 'backups/janaiworker-proposed-stage1.js'
+      - 'janaiworker.js'
       - 'ai-assistant.js'
       - 'tests/janai-worker.test.mjs'
       - '.github/workflows/janai-stage1-check.yml'
@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 22
       - name: Check Worker module syntax
-        run: node --input-type=module --check < backups/janaiworker-proposed-stage1.js
+        run: node --input-type=module --check < janaiworker.js
       - name: Check admin UI syntax
         run: node --check ai-assistant.js
       - name: Run mocked Worker integration tests
@@ -36,18 +36,18 @@ jobs:
       - name: Verify notice confirmation is server-signed
         shell: bash
         run: |
-          grep -q 'verifyPendingActions(body.approvalToken,identity.uid,env)' backups/janaiworker-proposed-stage1.js
-          grep -q 'signPendingActions({uid:identity.uid' backups/janaiworker-proposed-stage1.js
+          grep -q 'verifyPendingActions(body.approvalToken,identity.uid,env)' janaiworker.js
+          grep -q 'signPendingActions({uid:identity.uid' janaiworker.js
           grep -q 'approvalToken});' ai-assistant.js
-          grep -q 'SUBJECT_CHAPTERS' backups/janaiworker-proposed-stage1.js
-          grep -q 'The subject or chapter does not match Ijmatics' backups/janaiworker-proposed-stage1.js
-          grep -q 'needs an explanation' backups/janaiworker-proposed-stage1.js
-          grep -q "name:'publish_secure_test'" backups/janaiworker-proposed-stage1.js
-          grep -q 'Publishing requires a clear, positive instruction' backups/janaiworker-proposed-stage1.js
-          grep -q "name:'delete_site_record'" backups/janaiworker-proposed-stage1.js
-          grep -q 'hasExplicitDeleteIntent(body.message)' backups/janaiworker-proposed-stage1.js
-          grep -q 'DELETE_COLLECTIONS.has(collection)' backups/janaiworker-proposed-stage1.js
-          if grep -q 'body.pendingActions' backups/janaiworker-proposed-stage1.js; then
+          grep -q 'SUBJECT_CHAPTERS' janaiworker.js
+          grep -q 'The subject or chapter does not match Ijmatics' janaiworker.js
+          grep -q 'needs an explanation' janaiworker.js
+          grep -q "name:'publish_secure_test'" janaiworker.js
+          grep -q 'Publishing requires a clear, positive instruction' janaiworker.js
+          grep -q "name:'delete_site_record'" janaiworker.js
+          grep -q 'hasExplicitDeleteIntent(body.message)' janaiworker.js
+          grep -q 'DELETE_COLLECTIONS.has(collection)' janaiworker.js
+          if grep -q 'body.pendingActions' janaiworker.js; then
             echo 'Unsafe browser-supplied pending actions remain in the Worker.'
             exit 1
           fi
