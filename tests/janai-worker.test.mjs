@@ -1,0 +1,146 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const worker = (await import("../backups/janaiworker-proposed-stage1.js")).default;
+const originalFetch = globalThis.fetch;
+const env = {
+  SITE_ORIGIN: "https://staging.example.test",
+  FIREBASE_WEB_API_KEY: "test-web-key",
+  FIREBASE_PROJECT_ID: "ijmatics",
+  ADMIN_EMAIL: "admin@example.test",
+  GEMINI_API_KEY: "test-gemini-secret"
+};
+
+function response(data, status=200) {
+  return new Response(JSON.stringify(data), {status, headers: {"Content-Type":"application/json"}});
+}
+function authResponse() {
+  return response({users:[{localId:"verified-admin-uid",email:"admin@example.test",emailVerified:true}]});
+}
+function request(body) {
+  return new Request("https://janaiworker-stage.example.test/chat", {
+    method:"POST",
+    headers:{
+      Origin:env.SITE_ORIGIN,
+      Authorization:"Bearer firebase-id-token",
+      "Content-Type":"application/json"
+    },
+    body:JSON.stringify(body)
+  });
+}
+function harness(modelParts) {
+  const documents = new Map();
+  const calls = [];
+  globalThis.fetch = async (input, init={}) => {
+    const url = new URL(String(input));
+    const method = init.method || "GET";
+    calls.push({url:url.toString(),method,body:init.body?JSON.parse(init.body):null});
+    if(url.hostname==="identitytoolkit.googleapis.com") return authResponse();
+    if(url.hostname==="generativelanguage.googleapis.com") {
+      const parts=modelParts.shift();
+      if(!parts) throw new Error("Unexpected extra model request.");
+      return response({candidates:[{content:{parts}}]});
+    }
+    if(url.hostname==="firestore.googleapis.com") {
+      const marker="/documents/";
+      const path=url.pathname.slice(url.pathname.indexOf(marker)+marker.length);
+      if(method==="GET") {
+        const doc=documents.get(path);
+        if(!doc) return response({error:{message:"NOT_FOUND: Document not found."}},404);
+        return response(doc);
+      }
+      if(method==="POST") {
+        const id=path==="tests"?"test-draft-1":url.searchParams.get("documentId");
+        const docPath=path==="tests"?"tests/"+id:"testKeys/"+id;
+        const doc={name:"projects/ijmatics/databases/(default)/documents/"+docPath,fields:JSON.parse(init.body).fields};
+        documents.set(docPath,doc);
+        return response(doc);
+      }
+      if(method==="PATCH") {
+        const doc={name:"projects/ijmatics/databases/(default)/documents/"+path,fields:JSON.parse(init.body).fields};
+        documents.set(path,doc);
+        return response(doc);
+      }
+      if(method==="DELETE") { documents.delete(path); return response({}); }
+    }
+    throw new Error("Unexpected mocked request: "+method+" "+url.toString());
+  };
+  return {documents,calls};
+}
+async function call(body) {
+  const result=await worker.fetch(request(body),env);
+  return {status:result.status,data:await result.json()};
+}
+test.afterEach(()=>{globalThis.fetch=originalFetch;});
+
+test("secure test writes questions publicly and answer keys privately", async()=>{
+  const h=harness([
+    [{functionCall:{name:"create_secure_test",args:{data:{
+      subject:"Physics",chapter:"AC Circuit",title:"AC practice",
+      duration:30,release:"manual",
+      questions:[{question:"In a pure resistor, current and voltage are?",options:["In phase","Opposite phase","90° apart","Unrelated"]}],
+      answers:[0],explanations:["In a pure resistor, current and voltage are in phase."]
+    }}}}],
+    [{text:"Saved as a secure unpublished draft."}]
+  ]);
+  const result=await call({message:"Create this test",history:[]});
+  assert.equal(result.status,200);
+  assert.equal(result.data.actions.length,1);
+  const publicDoc=h.documents.get("tests/test-draft-1");
+  const privateDoc=h.documents.get("testKeys/test-draft-1");
+  assert.ok(publicDoc);
+  assert.ok(privateDoc);
+  assert.equal(publicDoc.fields.published.booleanValue,false);
+  assert.equal(publicDoc.fields.chapter.stringValue,"Alternating Current");
+  assert.equal(publicDoc.fields.questions.arrayValue.values[0].mapValue.fields.answer,undefined);
+  assert.equal(publicDoc.fields.questions.arrayValue.values[0].mapValue.fields.explanation,undefined);
+  assert.ok(privateDoc.fields.answers);
+  assert.ok(privateDoc.fields.explanations);
+});
+
+test("rejects a chapter that is not in the live Ijmatics chapter list", async()=>{
+  const h=harness([
+    [{functionCall:{name:"create_secure_test",args:{data:{
+      subject:"Physics",chapter:"Invented Chapter",title:"Bad test",
+      questions:[{question:"Q",options:["A","B","C","D"]}],answers:[0],explanations:["Because."]
+    }}}}],
+    [{text:"Please choose an existing Ijmatics chapter."}]
+  ]);
+  const result=await call({message:"Create a test",history:[]});
+  assert.equal(result.status,200);
+  assert.equal(h.documents.size,0);
+  assert.equal(result.data.actions.length,0);
+});
+
+test("notice approval is signed, admin-bound, and cannot be forged by the browser", async()=>{
+  const h=harness([
+    [{functionCall:{name:"create_site_record",args:{collection:"notices",data:{title:"Schedule update",body:"New timetable posted."}}}}],
+    [{text:"I prepared the notice for your review."}]
+  ]);
+  const prepared=await call({message:"Create a notice",history:[]});
+  assert.equal(prepared.status,200);
+  assert.equal(prepared.data.pendingActions.length,1);
+  const token=prepared.data.pendingActions[0].approvalToken;
+  assert.ok(token);
+
+  const forged=await call({approveChanges:true,pendingActions:[{name:"create_site_record",args:{collection:"notices",data:{title:"Forged",body:"No"}}}]});
+  assert.equal(forged.status,400);
+  assert.equal(h.documents.size,0);
+
+  const pieces=token.split(".");
+  pieces[0]=(pieces[0][0]==="A"?"B":"A")+pieces[0].slice(1);
+  const tampered=await call({approveChanges:true,approvalToken:pieces.join(".")});
+  assert.equal(tampered.status,400);
+  assert.equal(h.documents.size,0);
+
+  const saved=await call({approveChanges:true,approvalToken:token});
+  assert.equal(saved.status,200);
+  assert.equal(h.documents.size,1);
+  const doc=[...h.documents.values()][0];
+  assert.equal(doc.fields.title.stringValue,"Schedule update");
+
+  const replay=await call({approveChanges:true,approvalToken:token});
+  assert.equal(replay.status,200);
+  assert.equal(h.documents.size,1);
+  assert.match(replay.data.actions[0],/already saved/);
+});
