@@ -23,7 +23,7 @@
     const area=el('ij-ai-confirm-area'); if(!area)return;
     area.replaceChildren();
     if(!pending.length)return;
-    const note=document.createElement('p'); note.textContent='Jan AI prepared '+pending.length+' change(s). Nothing has been saved yet. Review the assistant’s summary above, then confirm only if correct.';
+    const note=document.createElement('p'); note.textContent='Jan AI prepared '+pending.length+' notice change(s). Nothing has been saved yet. This signed approval expires in five minutes. Review the assistant’s summary above, then confirm only if correct.';
     const btn=document.createElement('button'); btn.type='button'; btn.className='btn'; btn.textContent='Confirm Save'; btn.onclick=confirmPending;
     const cancel=document.createElement('button'); cancel.type='button'; cancel.className='btn btn-secondary'; cancel.style.marginLeft='8px'; cancel.textContent='Cancel'; cancel.onclick=()=>{pending=[];area.replaceChildren();status('Pending changes cancelled.');};
     area.append(note,btn,cancel);
@@ -51,9 +51,9 @@
   }
   async function confirmPending() {
     if(busy||!pending.length||!isAdmin())return;
-    const approved=pending.slice(); busy=true; const button=el('ij-ai-confirm-area')?.querySelector('button'); if(button)button.disabled=true; status('Saving confirmed changes…');
+    const approvalToken=pending[0]?.approvalToken; if(!approvalToken){status('This approval is missing. Please prepare the notice again.',true);return;} busy=true; const button=el('ij-ai-confirm-area')?.querySelector('button'); if(button)button.disabled=true; status('Verifying approval and saving…');
     try {
-      const data=await request({approveChanges:true,pendingActions:approved});
+      const data=await request({approveChanges:true,approvalToken});
       addMessage('model',String(data.reply||'Changes saved.')+(data.actions?.length?'\n'+data.actions.join('\n'):''));
       pending=[];renderPending([]);status('Confirmed changes saved.');
     } catch(e) { addMessage('model','Save error: '+(e.message||'Unable to save changes.'));status('Save failed.',true);if(button)button.disabled=false; }
