@@ -1,0 +1,41 @@
+name: JanAI Stage 1 source checks
+
+on:
+  pull_request:
+    paths:
+      - 'backups/janaiworker-proposed-stage1.js'
+      - 'ai-assistant.js'
+      - '.github/workflows/janai-stage1-check.yml'
+  push:
+    branches:
+      - feature/janai-autonomous-admin-stage1
+    paths:
+      - 'backups/janaiworker-proposed-stage1.js'
+      - 'ai-assistant.js'
+      - '.github/workflows/janai-stage1-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-security-guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker module syntax
+        run: node --input-type=module --check < backups/janaiworker-proposed-stage1.js
+      - name: Check admin UI syntax
+        run: node --check ai-assistant.js
+      - name: Verify notice confirmation is server-signed
+        shell: bash
+        run: |
+          grep -q 'verifyPendingActions(body.approvalToken,identity.uid,env)' backups/janaiworker-proposed-stage1.js
+          grep -q 'signPendingActions({uid:identity.uid' backups/janaiworker-proposed-stage1.js
+          grep -q 'approvalToken});' ai-assistant.js
+          if grep -q 'body.pendingActions' backups/janaiworker-proposed-stage1.js; then
+            echo 'Unsafe browser-supplied pending actions remain in the Worker.'
+            exit 1
+          fi
