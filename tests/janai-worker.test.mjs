@@ -98,6 +98,29 @@ test("secure test writes questions publicly and answer keys privately", async()=
   assert.ok(privateDoc.fields.explanations);
 });
 
+test("rolls back the public test draft if the private answer key write fails", async()=>{
+  const h=harness([
+    [{functionCall:{name:"create_secure_test",args:{data:{
+      subject:"Biology",chapter:"Genetics",title:"Genetics draft",
+      questions:[{question:"A gene is?",options:["A DNA segment","A cell","A tissue","An organ"]}],
+      answers:[0],explanations:["A gene is a segment of DNA carrying hereditary information."]
+    }}}}],
+    [{text:"The draft could not be saved because its private answer key failed."}]
+  ]);
+  const mockFetch=globalThis.fetch;
+  globalThis.fetch=async(input,init={})=>{
+    const url=new URL(String(input));
+    if(url.hostname==="firestore.googleapis.com"&&(init.method||"GET")==="POST"&&url.pathname.endsWith("/documents/testKeys")) {
+      return response({error:{message:"PERMISSION_DENIED: testKeys write blocked"}},403);
+    }
+    return mockFetch(input,init);
+  };
+  const result=await call({message:"Create a secure Biology test",history:[]});
+  assert.equal(result.status,200);
+  assert.equal(h.documents.has("tests/test-draft-1"),false);
+  assert.equal(h.documents.size,0);
+});
+
 test("rejects a chapter that is not in the live Ijmatics chapter list", async()=>{
   const h=harness([
     [{functionCall:{name:"create_secure_test",args:{data:{
