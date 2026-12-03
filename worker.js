@@ -800,7 +800,7 @@ async function unsubscribePage(uid, token, env) {
   if (!ok) {
     return "<!doctype html><html><meta charset='utf-8'><title>Irmatics unsubscribe</title><body style='font-family:Arial;padding:32px'><h2>Invalid unsubscribe link</h2><p>Please use the link from your Irmatics email.</p></body></html>";
   }
-  return `<!doctype html><html><meta charset="utf-8"><title>Unsubscribe from Irmatics</title><body style="font-family:Arial,sans-serif;max-width:560px;margin:50px auto;padding:20px;line-height:1.6"><h2>Irmatics email preferences</h2><p>Confirm that you want to stop receiving Ijmatics email announcements.</p><form method="post" action="/unsubscribe"><input type="hidden" name="uid" value="${escapeHtml(uid)}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button style="padding:12px 18px;background:#007b83;color:white;border:0;border-radius:6px">Unsubscribe</button></form></body></html>`;
+  return `<!doctype html><html><meta charset="utf-8"><title>Unsubscribe from Irmatics</title><body style="font-family:Arial,sans-serif;max-width:560px;margin:50px auto;padding:20px;line-height:1.6"><h2>Irmatics email preferences</h2><p>Confirm that you want to stop receiving Irmatics email announcements.</p><form method="post" action="/unsubscribe"><input type="hidden" name="uid" value="${escapeHtml(uid)}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button style="padding:12px 18px;background:#007b83;color:white;border:0;border-radius:6px">Unsubscribe</button></form></body></html>`;
 }
 async function unsubscribePost(request, env) {
   let uid = "", token = "";
