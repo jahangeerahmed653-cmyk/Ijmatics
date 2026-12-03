@@ -44,6 +44,9 @@ jobs:
           grep -q 'needs an explanation' backups/janaiworker-proposed-stage1.js
           grep -q "name:'publish_secure_test'" backups/janaiworker-proposed-stage1.js
           grep -q 'Publishing requires a clear, positive instruction' backups/janaiworker-proposed-stage1.js
+          grep -q "name:'delete_site_record'" backups/janaiworker-proposed-stage1.js
+          grep -q 'hasExplicitDeleteIntent(body.message)' backups/janaiworker-proposed-stage1.js
+          grep -q 'DELETE_COLLECTIONS.has(collection)' backups/janaiworker-proposed-stage1.js
           if grep -q 'body.pendingActions' backups/janaiworker-proposed-stage1.js; then
             echo 'Unsafe browser-supplied pending actions remain in the Worker.'
             exit 1
