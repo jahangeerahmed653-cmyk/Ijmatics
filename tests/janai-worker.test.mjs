@@ -58,11 +58,17 @@ function harness(modelParts) {
       }
       if(method==="PATCH") {
         const prior=documents.get(path);
-        const doc={name:"projects/ijmatics/databases/(default)/documents/"+path,fields:{...(prior?.fields||{}),...JSON.parse(init.body).fields}};
+        const expected=url.searchParams.get("currentDocument.updateTime");
+        if(expected&&prior?.updateTime!==expected) return response({error:{message:"FAILED_PRECONDITION: document version changed"}},400);
+        const doc={name:"projects/ijmatics/databases/(default)/documents/"+path,updateTime:prior?.updateTime||"2026-12-04T10:00:01Z",fields:{...(prior?.fields||{}),...JSON.parse(init.body).fields}};
         documents.set(path,doc);
         return response(doc);
       }
-      if(method==="DELETE") { documents.delete(path); return response({}); }
+      if(method==="DELETE") {
+        const expected=url.searchParams.get("currentDocument.updateTime");
+        if(expected&&documents.get(path)?.updateTime!==expected) return response({error:{message:"FAILED_PRECONDITION: document version changed"}},400);
+        documents.delete(path); return response({});
+      }
     }
     throw new Error("Unexpected mocked request: "+method+" "+url.toString());
   };
@@ -190,6 +196,8 @@ test("deletes only one allowed record after an explicit signed confirmation", as
   assert.equal(confirmed.status,200);
   assert.equal(h.documents.has("notices/notice-old-1"),false);
   assert.match(confirmed.data.actions[0],/Deleted notices record/);
+  const deleteCall=h.calls.find(x=>x.method==="DELETE"&&x.url.includes("notices/notice-old-1"));
+  assert.equal(new URL(deleteCall.url).searchParams.get("currentDocument.updateTime"),"2026-12-04T10:00:00Z");
 });
 
 test("refuses deletion of tests even when the model requests it", async()=>{
@@ -281,6 +289,22 @@ test("notice update review shows current and proposed fields and rejects stale v
   const confirmed=await call({approveChanges:true,approvalToken:prepared.data.pendingActions[0].approvalToken});
   assert.equal(confirmed.status,400);
   assert.equal(h.documents.get("notices/notice-2").fields.title.stringValue,"Original notice");
+});
+
+test("notice updates use an atomic Firestore version precondition", async()=>{
+  const h=harness([
+    [{functionCall:{name:"update_site_record",args:{collection:"notices",documentId:"notice-atomic",data:{title:"Updated safely"}}}}],
+    [{text:"Prepared the notice update."}]
+  ]);
+  h.documents.set("notices/notice-atomic",{name:"projects/ijmatics/databases/(default)/documents/notices/notice-atomic",updateTime:"2026-12-04T10:00:00Z",fields:{
+    title:{stringValue:"Original title"},body:{stringValue:"Notice body"}
+  }});
+  const prepared=await call({message:"Update notice notice-atomic title to Updated safely",history:[]});
+  const confirmed=await call({approveChanges:true,approvalToken:prepared.data.pendingActions[0].approvalToken});
+  assert.equal(confirmed.status,200);
+  const patch=h.calls.find(x=>x.method==="PATCH"&&x.url.includes("notices/notice-atomic"));
+  assert.equal(new URL(patch.url).searchParams.get("currentDocument.updateTime"),"2026-12-04T10:00:00Z");
+  assert.equal(h.documents.get("notices/notice-atomic").fields.title.stringValue,"Updated safely");
 });
 
 test("deletion approval is invalidated if the reviewed record changes", async()=>{
