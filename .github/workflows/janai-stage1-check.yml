@@ -29,6 +29,8 @@ jobs:
         run: node --input-type=module --check < backups/janaiworker-proposed-stage1.js
       - name: Check admin UI syntax
         run: node --check ai-assistant.js
+      - name: Run mocked Worker integration tests
+        run: node --experimental-default-type=module --test tests/janai-worker.test.mjs
       - name: Verify notice confirmation is server-signed
         shell: bash
         run: |
