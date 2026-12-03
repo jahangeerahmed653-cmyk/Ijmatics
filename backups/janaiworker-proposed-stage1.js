@@ -28,6 +28,12 @@ const COLLECTIONS = {
   flpItems: ['groupId','title','kind','testId','url','description','published','updatedAt','createdAt','createdBy'],
   marathonItems: ['set','kind','title','description','url','testId','createdAt','createdBy']
 };
+const SUBJECT_CHAPTERS = {
+  Physics: ['Basic Maths','Electrostatics','Heat & Thermodynamics','Current Electricity (DC Circuits)','Electromagnetism','Electromagnetic Induction','Alternating Current','Physics of Solids','Electronics','Atomic Spectra','Nuclear Physics','Modern Physics'],
+  Chemistry: ['Basic Concepts','Atomic Structure','Chemical Bonding','States of Matter','Chemical Equilibrium','Acids, Bases and Salts','Electrochemistry','Chemical Kinetics','Organic Chemistry','Hydrocarbons','Biochemistry'],
+  Biology: ['Cell Biology','Biological Molecules','Enzymes','Bioenergetics','Support and Movement','Coordination and Control','Reproduction','Genetics','Evolution','Ecology'],
+  'Logical Reasoning': ['Critical Thinking','Pattern Recognition','Logical Sequences','Analytical Reasoning','Problem Solving']
+};
 const READ_FIELDS = new Set(['id','title','name','body','description','content','type','subject','chapter','url','fileUrl','meetingUrl','publishAt','startsAt','endsAt','date','year','duration','order','published','status','createdAt','updatedAt','questions','set','kind','testId','groupId','batch','sortOrder','instructions','release','secured','answersReleased']);
 const SYSTEM = `You are Irmatics AI, a capable, natural conversational assistant for the Irmatics learning website. Speak like a helpful general AI assistant: understand ordinary language, ask only necessary clarifying questions, explain concepts, draft content, summarize website information, and manage supported website content when asked. Do not behave like a bulk MCQ importer.
 
@@ -106,7 +112,11 @@ function validateData(collection,data,uid,mode) {
 }
 function validateSecureTest(data) {
   if(!data||typeof data!=='object')throw new Error('Test details are missing.');
-  const subject=String(data.subject||'').trim(),chapter=String(data.chapter||'').trim(),title=String(data.title||'').trim();
+  let subject=String(data.subject||'').trim(),chapter=String(data.chapter||'').trim(); const title=String(data.title||'').trim();
+  const subjectKey=Object.keys(SUBJECT_CHAPTERS).find(x=>x.toLowerCase()===subject.toLowerCase());
+  const chapterName=subjectKey&&SUBJECT_CHAPTERS[subjectKey].find(x=>x.toLowerCase()===chapter.toLowerCase());
+  if(!subjectKey||!chapterName)throw new Error('The subject or chapter does not match Ijmatics’ existing chapter list. Choose an existing subject and exact chapter name; the AI will not create a test under an invented chapter.');
+  subject=subjectKey; chapter=chapterName;
   const questions=Array.isArray(data.questions)?data.questions:[],answers=Array.isArray(data.answers)?data.answers:[],explanations=Array.isArray(data.explanations)?data.explanations:[];
   const duration=Math.min(180,Math.max(1,Number(data.duration)||20));
   if(!subject||!chapter||!title||!questions.length||questions.length>500)throw new Error('A secure test needs subject, chapter, title and 1–500 questions.');
