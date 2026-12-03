@@ -13,6 +13,7 @@ on:
     paths:
       - 'backups/janaiworker-proposed-stage1.js'
       - 'ai-assistant.js'
+      - 'tests/janai-worker.test.mjs'
       - '.github/workflows/janai-stage1-check.yml'
 
 permissions:
