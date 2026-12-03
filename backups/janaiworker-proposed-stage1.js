@@ -420,7 +420,7 @@ async function chat(body,token,identity,env) {
         if(name==='list_site_records') result=await runReadTool(args,token,env);
         else if(name==='create_site_record'||name==='update_site_record'||name==='create_secure_test') {
           if((name==='create_site_record'||name==='update_site_record') && args.collection==='notices') {
-            if(pendingActions.length>=5)throw new Error('Too many changes in one request. Please split the task.');
+            if(pendingActions.length>=1)throw new Error('Please prepare one public notice change at a time so each approval is clear and independently verified.');
             const mode=name==='create_site_record'?'create':'update';
             let currentNotice=null;
             if(mode==='update') {
