@@ -128,7 +128,8 @@ function validateSecureTest(data) {
     if(!Number.isInteger(Number(answers[i]))||Number(answers[i])<0||Number(answers[i])>3)throw new Error(`Question ${i+1} has an invalid answer index.`);
     return {question,options,topic:String(q?.topic||'').slice(0,180),difficulty:String(q?.difficulty||'').slice(0,40)};
   });
-  const clean={subject,chapter,title,instructions:String(data.instructions||'').slice(0,2000),duration,release:data.release==='manual'?'manual':'immediate',questions:cleanQuestions,answers:answers.map(Number),explanations:explanations.map(x=>String(x||'').slice(0,2000))};
+  const cleanExplanations=explanations.map((x,i)=>{const explanation=String(x||'').trim();if(!explanation)throw new Error(`Question ${i+1} needs an explanation.`);return explanation.slice(0,2000);});
+  const clean={subject,chapter,title,instructions:String(data.instructions||'').slice(0,2000),duration,release:data.release==='manual'?'manual':'immediate',questions:cleanQuestions,answers:answers.map(Number),explanations:cleanExplanations};
   if(JSON.stringify(clean).length>700000)throw new Error('This test is too large to save in one request. Split it into smaller tests.');
   return clean;
 }
