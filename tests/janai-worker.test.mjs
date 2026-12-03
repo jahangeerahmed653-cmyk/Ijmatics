@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const worker = (await import("../backups/janaiworker-proposed-stage1.js")).default;
+const worker = (await import("../janaiworker.js")).default;
 const originalFetch = globalThis.fetch;
 const env = {
   SITE_ORIGIN: "https://staging.example.test",
