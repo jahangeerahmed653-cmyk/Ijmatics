@@ -135,6 +135,62 @@ async function createSecureTest(data,token,identity,env) {
   }
   return {created:true,collection:'tests',record:{id,title:test.title,subject:test.subject,chapter:test.chapter,questionCount:test.questions.length,published:false,secured:true}};
 }
+
+function base64url(bytes) {
+  let binary='';
+  for(const byte of bytes) binary+=String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function fromBase64url(value) {
+  const normalized=String(value).replace(/-/g,'+').replace(/_/g,'/');
+  const padded=normalized+'='.repeat((4-normalized.length%4)%4);
+  const binary=atob(padded);
+  return Uint8Array.from(binary,c=>c.charCodeAt(0));
+}
+async function approvalKey(env) {
+  if(!env.GEMINI_API_KEY) throw new Error('Approval signing is unavailable.');
+  return crypto.subtle.importKey('raw',new TextEncoder().encode(env.GEMINI_API_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+}
+async function signPendingActions(payload,env) {
+  const body=base64url(new TextEncoder().encode(JSON.stringify(payload)));
+  const key=await approvalKey(env);
+  const signature=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(body));
+  return body+'.'+base64url(new Uint8Array(signature));
+}
+async function verifyPendingActions(token,uid,env) {
+  if(typeof token!=='string'||token.length>120000) throw new Error('The approval has expired or is invalid. Please prepare the notice change again.');
+  const parts=token.split('.');
+  if(parts.length!==2) throw new Error('The approval has expired or is invalid. Please prepare the notice change again.');
+  const key=await approvalKey(env);
+  const valid=await crypto.subtle.verify('HMAC',key,fromBase64url(parts[1]),new TextEncoder().encode(parts[0]));
+  if(!valid) throw new Error('The approval signature is invalid. Please prepare the notice change again.');
+  let payload;
+  try { payload=JSON.parse(new TextDecoder().decode(fromBase64url(parts[0]))); } catch { throw new Error('The approval payload is invalid.'); }
+  if(payload.uid!==uid||!Number.isFinite(payload.exp)||payload.exp<Date.now()||!Array.isArray(payload.actions)||!payload.actions.length||payload.actions.length>5) throw new Error('The approval has expired or is not valid for this administrator. Please prepare the notice change again.');
+  for(const action of payload.actions) {
+    if(!action||!action.args||action.args.collection!=='notices'||!['create_site_record','update_site_record'].includes(action.name)) throw new Error('This approval contains an unsupported action.');
+  }
+  return payload;
+}
+async function executeApprovedNotice(action,token,identity,env,nonce) {
+  const args=action.args||{};
+  if(action.name==='create_site_record') {
+    const clean=validateData('notices',args.data,identity.uid,'create');
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(nonce)));
+    const id='janai_'+Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,40);
+    try {
+      const existing=await firestore('notices/'+id,token,env,'GET');
+      return {created:false,alreadySaved:true,collection:'notices',record:decodeDoc(existing)};
+    } catch(e) {
+      if(!/NOT_FOUND|not found|does not exist|404/i.test(String(e.message||e))) throw e;
+    }
+    const fields={}; for(const [k,v] of Object.entries(clean)) fields[k]=encodeValue(v);
+    const saved=await firestore('notices/'+id,token,env,'PATCH',{fields});
+    return {created:true,collection:'notices',record:decodeDoc(saved)};
+  }
+  return executeAction(action,token,identity,env);
+}
+
 async function executeAction(action,token,identity,env) {
   const {name,args}=action||{}; const collection=args?.collection;
   if(name==='create_secure_test')return createSecureTest(args?.data,token,identity,env);
@@ -336,18 +392,13 @@ async function chat(body,token,identity,env) {
   if(!env.GEMINI_API_KEY)throw new Error('AI backend is not configured: add GEMINI_API_KEY as a private Cloudflare Worker secret.');
   // Confirmed changes are executed directly from the pending action payload, not re-interpreted by the model.
   if(body.approveChanges===true) {
-    const pending=Array.isArray(body.pendingActions)?body.pendingActions:[];
-    if(!pending.length||pending.length>5)throw new Error('There are no valid pending changes to confirm.');
+    const approval=await verifyPendingActions(body.approvalToken,identity.uid,env);
     const actions=[];
-    for(const p of pending) {
-      // The confirmation endpoint is deliberately restricted to reviewed public notices.
-      if(!p||!p.args||p.args.collection!=='notices'||!['create_site_record','update_site_record'].includes(p.name)) {
-        throw new Error('Only reviewed notice changes can be confirmed through this endpoint.');
-      }
-      const result=await executeAction(p,token,identity,env);
-      actions.push(`${result.created?'Created':'Updated'} ${result.collection} record ${result.record.id}.`);
+    for(const p of approval.actions) {
+      const result=await executeApprovedNotice(p,token,identity,env,approval.nonce);
+      actions.push(result.alreadySaved ? 'This approved notice creation was already saved; no duplicate was created.' : (result.created?'Created':'Updated')+' '+result.collection+' record '+result.record.id+'.');
     }
-    return {reply:'Confirmed. The approved changes were saved to Irmatics.',actions,pendingActions:[]};
+    return {reply:'Confirmed. The server-verified notice changes were saved to Irmatics.',actions,pendingActions:[]};
   }
   const contents=[];
   for(const h of (Array.isArray(body.history)?body.history:[]).slice(-10)) {
@@ -380,7 +431,7 @@ async function chat(body,token,identity,env) {
             const data=validateData('notices',args.data,identity.uid,mode);
             const normalized={...args,data};
             delete normalized.data.createdAt; delete normalized.data.createdBy;
-            pendingActions.push({name,args:normalized});
+            pendingActions.push({approvalToken:await signPendingActions({uid:identity.uid,exp:Date.now()+5*60*1000,nonce:crypto.randomUUID(),actions:[{name,args:normalized}]},env),summary:'Signed notice approval; expires in five minutes.'});
             result={awaitingAdministratorConfirmation:true,summary:mode==='create'
               ?'Prepared a public notice for review. Nothing has been saved; press Confirm Save only after checking the wording.'
               :'Prepared an update to an existing public notice for review. Nothing has been saved; press Confirm Save only after checking the changes.',...(currentNotice?{currentRecord:currentNotice}:{})};
@@ -403,6 +454,8 @@ async function chat(body,token,identity,env) {
 }
 export default {async fetch(request,env) {
   const origin=request.headers.get('Origin')||''; const headers=cors(origin,env);
+  const declaredLength=Number(request.headers.get('Content-Length')||0);
+  if(declaredLength>900000)return json({error:'Request is too large. Split the content into smaller saves.'},413,headers);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(!env.SITE_ORIGIN||origin!==(env.SITE_ORIGIN||'').replace(/\/$/,''))return json({error:'Origin not allowed or SITE_ORIGIN is not configured.'},403,headers);
   const url=new URL(request.url); if(url.pathname!=='/chat')return json({error:'Not found.'},404,headers);
@@ -411,8 +464,10 @@ export default {async fetch(request,env) {
   if(!token)return json({error:'Sign-in required.'},401,headers);
   try {
     const identity=await authenticateFirebaseIdToken(token,env);
-    const body=await request.json();
-    if(body.approveChanges===true&&!Array.isArray(body.pendingActions))return json({error:'Missing approved changes.'},400,headers);
+    const rawBody=await request.text();
+    if(rawBody.length>900000)return json({error:'Request is too large. Split the content into smaller saves.'},413,headers);
+    const body=JSON.parse(rawBody);
+    if(body.approveChanges===true&&typeof body.approvalToken!=='string')return json({error:'Missing signed notice approval.'},400,headers);
     if(!body.approveChanges&&(!body.message||typeof body.message!=='string'))return json({error:'Message is required.'},400,headers);
     const result=await chat(body,token,identity,env); return json(result,200,headers);
   } catch(e) {
