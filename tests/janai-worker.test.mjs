@@ -134,7 +134,7 @@ test("notice approval is signed, admin-bound, and cannot be forged by the browse
   assert.equal(h.documents.size,0);
 
   const saved=await call({approveChanges:true,approvalToken:token});
-  assert.equal(saved.status,200);
+  assert.equal(saved.status,200,JSON.stringify(saved.data));
   assert.equal(h.documents.size,1);
   const doc=[...h.documents.values()][0];
   assert.equal(doc.fields.title.stringValue,"Schedule update");
