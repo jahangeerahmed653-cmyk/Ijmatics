@@ -237,7 +237,7 @@ async function executeApprovedAction(action,token,identity,env,nonce) {
     const existing=await firestore(collection+'/'+encodeURIComponent(id),token,env,'GET');
     if(!args.expectedUpdateTime||existing.updateTime!==args.expectedUpdateTime) throw new Error('This record changed after the review was prepared. Please review the latest record and prepare deletion again.');
     const record=decodeDoc(existing);
-    await firestore(collection+'/'+encodeURIComponent(id),token,env,'DELETE');
+    await firestore(collection+'/'+encodeURIComponent(id)+'?currentDocument.updateTime='+encodeURIComponent(args.expectedUpdateTime),token,env,'DELETE');
     return {deleted:true,collection,record};
   }
   if(action.name==='create_site_record') {
@@ -259,10 +259,10 @@ async function executeApprovedAction(action,token,identity,env,nonce) {
     const latest=await firestore('notices/'+encodeURIComponent(id),token,env,'GET');
     if(!args.expectedUpdateTime||latest.updateTime!==args.expectedUpdateTime) throw new Error('This notice changed after the review was prepared. Please review the latest notice and prepare the update again.');
   }
-  return executeAction(action,token,identity,env);
+  return executeAction(action,token,identity,env,args.expectedUpdateTime);
 }
 
-async function executeAction(action,token,identity,env) {
+async function executeAction(action,token,identity,env,expectedUpdateTime=null) {
   const {name,args}=action||{}; const collection=args?.collection;
   if(name==='create_secure_test')return createSecureTest(args?.data,token,identity,env);
   if(!COLLECTIONS[collection])throw new Error('Unsupported content collection.');
@@ -275,8 +275,9 @@ async function executeAction(action,token,identity,env) {
     // Verify the target exists before applying a field-masked update.
     await firestore(`${collection}/${encodeURIComponent(id)}`,token,env,'GET');
     const clean=validateData(collection,args.data,identity.uid,'update'); const fields={}; for(const [k,v] of Object.entries(clean))fields[k]=encodeValue(v);
-    const query=Object.keys(fields).map(k=>'updateMask.fieldPaths='+encodeURIComponent(k)).join('&');
-    const out=await firestore(`${collection}/${encodeURIComponent(id)}?${query}`,token,env,'PATCH',{fields}); return {updated:true,collection,record:decodeDoc(out)};
+    const masks=Object.keys(fields).map(k=>'updateMask.fieldPaths='+encodeURIComponent(k)).join('&');
+    const precondition=expectedUpdateTime?'&currentDocument.updateTime='+encodeURIComponent(expectedUpdateTime):'';
+    const out=await firestore(`${collection}/${encodeURIComponent(id)}?${masks}${precondition}`,token,env,'PATCH',{fields}); return {updated:true,collection,record:decodeDoc(out)};
   }
   throw new Error('Unsupported confirmed action.');
 }
