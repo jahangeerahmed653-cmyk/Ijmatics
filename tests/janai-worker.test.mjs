@@ -122,6 +122,27 @@ test("rolls back the public test draft if the private answer key write fails", a
   assert.equal(h.documents.size,0);
 });
 
+test("stores a complete 50-question chapter batch with matching private answers and explanations", async()=>{
+  const questions=Array.from({length:50},(_,i)=>({
+    question:"Question "+(i+1)+"?",
+    options:["Option A","Option B","Option C","Option D"]
+  }));
+  const answers=Array.from({length:50},(_,i)=>i%4);
+  const explanations=Array.from({length:50},(_,i)=>"Explanation for question "+(i+1)+".");
+  const h=harness([
+    [{functionCall:{name:"create_secure_test",args:{data:{
+      subject:"Physics",chapter:"Alternating Current",title:"AC 50 MCQ batch",
+      duration:50,release:"manual",questions,answers,explanations
+    }}}}],
+    [{text:"Saved all 50 MCQs in the correct chapter as a secure draft."}]
+  ]);
+  const result=await call({message:"Create a 50-question AC Circuit test",history:[]});
+  assert.equal(result.status,200);
+  assert.equal(h.documents.get("tests/test-draft-1").fields.questions.arrayValue.values.length,50);
+  assert.equal(h.documents.get("testKeys/test-draft-1").fields.answers.arrayValue.values.length,50);
+  assert.equal(h.documents.get("testKeys/test-draft-1").fields.explanations.arrayValue.values.length,50);
+});
+
 test("rejects a chapter that is not in the live Ijmatics chapter list", async()=>{
   const h=harness([
     [{functionCall:{name:"create_secure_test",args:{data:{
