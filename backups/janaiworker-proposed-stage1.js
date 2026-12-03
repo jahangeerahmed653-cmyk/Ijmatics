@@ -186,6 +186,11 @@ async function verifyPendingActions(token,uid,env) {
   return payload;
 }
 
+function hasExplicitPublishIntent(message) {
+  const text=String(message||'');
+  if(/\b(?:don't|dont|do not|never|not)\b[\s\S]{0,40}\b(?:publish|make\s+(?:it\s+)?live|release\s+to\s+students)\b/i.test(text)) return false;
+  return /\b(?:publish|make\s+(?:it\s+)?live|release\s+to\s+students)\b/i.test(text);
+}
 async function publishSecureTest(documentId,token,identity,env) {
   const id=String(documentId||'');
   if(!id||id.includes('/')||id.length>180) throw new Error('Invalid test ID.');
@@ -457,7 +462,7 @@ async function chat(body,token,identity,env) {
       try {
         if(name==='list_site_records') result=await runReadTool(args,token,env);
         else if(name==='publish_secure_test') {
-          if(!/\b(publish|make\s+(?:it\s+)?live|release\s+to\s+students)\b/i.test(String(body.message||''))) throw new Error('Publishing requires your explicit instruction in this message.');
+          if(!hasExplicitPublishIntent(body.message)) throw new Error('Publishing requires a clear, positive instruction in this message.');
           const result=await publishSecureTest(args.documentId,token,identity,env);
           actions.push(result.alreadyPublished?'This test is already published.':'Published secure test '+result.record.id+' ('+result.record.questionCount+' questions).');
           result.summary=result.alreadyPublished?'This test is already published.':'The secure test is now published for students.';
