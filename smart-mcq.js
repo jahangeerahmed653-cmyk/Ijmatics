@@ -14,7 +14,7 @@
     node.style.color = bad ? "#b3261e" : "var(--teal-dark,#007b83)";
   }
   async function callApi(action, payload = {}) {
-    if (!window.auth || !auth.currentUser) throw new Error("Please sign in again.");
+    if (typeof auth === "undefined" || !auth.currentUser) throw new Error("Please sign in again.");
     const token = await auth.currentUser.getIdToken();
     const response = await fetch(API, {
       method: "POST",
@@ -26,7 +26,7 @@
     return data;
   }
   function isAdmin() {
-    const user = window.signedInUser || (window.auth && auth.currentUser);
+    const user = (typeof signedInUser !== "undefined" && signedInUser) || (typeof auth !== "undefined" && auth.currentUser);
     return !!user && user.emailVerified === true &&
       String(user.email || "").toLowerCase() === "jahangeerahmedu@gmail.com";
   }
@@ -219,7 +219,12 @@
     } catch (e) { $("sm-review-preview").textContent = e.message; }
   }
   function init() {
-    if (!$("page-smart-mcq") || $("page-smart-mcq").dataset.smartMcqReady) return;
+    if (!$("page-smart-mcq")) return;
+    const admin = isAdmin();
+    $("smart-mcq-admin-card").style.display = admin ? "" : "none";
+    $("smart-mcq-review-card").style.display = admin ? "" : "none";
+    $("smart-mcq-student-card").style.display = admin ? "none" : "";
+    if ($("page-smart-mcq").dataset.smartMcqReady) return;
     $("page-smart-mcq").dataset.smartMcqReady = "1";
     $("sm-submit").addEventListener("click", submitStudent);
     $("sm-parse").addEventListener("click", parseAdmin);
@@ -233,10 +238,6 @@
       $("admin-test-title").scrollIntoView({ behavior: "smooth", block: "center" });
     });
     $("sm-refresh").addEventListener("click", refreshSubmissions);
-    const admin = isAdmin();
-    $("smart-mcq-admin-card").style.display = admin ? "" : "none";
-    $("smart-mcq-review-card").style.display = admin ? "" : "none";
-    $("smart-mcq-student-card").style.display = admin ? "none" : "";
     if (admin) refreshSubmissions();
   }
   const previousShowPage = window.showPage;
@@ -248,7 +249,7 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
-  if (window.auth && typeof auth.onAuthStateChanged === "function") {
+  if (typeof auth !== "undefined" && typeof auth.onAuthStateChanged === "function") {
     auth.onAuthStateChanged(() => {
       const page = $("page-smart-mcq");
       if (page && page.classList.contains("show")) init();
