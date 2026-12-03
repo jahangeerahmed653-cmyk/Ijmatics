@@ -23,8 +23,8 @@
     const area=el('ij-ai-confirm-area'); if(!area)return;
     area.replaceChildren();
     if(!pending.length)return;
-    const note=document.createElement('p'); note.textContent='Jan AI prepared '+pending.length+' notice change(s). Nothing has been saved yet. This signed approval expires in five minutes. Review the assistant’s summary above, then confirm only if correct.';
-    const btn=document.createElement('button'); btn.type='button'; btn.className='btn'; btn.textContent='Confirm Save'; btn.onclick=confirmPending;
+    const note=document.createElement('p'); note.textContent='Jan AI prepared '+pending.length+' action(s). Nothing has been saved or deleted yet. This signed approval expires in five minutes. Review the exact target and details above, then confirm only if correct.';
+    const btn=document.createElement('button'); btn.type='button'; btn.className='btn'; btn.textContent='Confirm Action'; btn.onclick=confirmPending;
     const cancel=document.createElement('button'); cancel.type='button'; cancel.className='btn btn-secondary'; cancel.style.marginLeft='8px'; cancel.textContent='Cancel'; cancel.onclick=()=>{pending=[];area.replaceChildren();status('Pending changes cancelled.');};
     area.append(note,btn,cancel);
   }
