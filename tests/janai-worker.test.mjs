@@ -157,7 +157,7 @@ test("publishes only a verified secure draft after an explicit instruction", asy
     explanations:{arrayValue:{values:[{stringValue:"Because this is the correct option."}]}}
   }});
 
-  const denied=await call({message:"Review the AC test",history:[]});
+  const denied=await call({message:"Do not publish the AC test",history:[]});
   assert.equal(denied.status,200);
   assert.equal(h.documents.get("tests/test-draft-2").fields.published.booleanValue,false);
 
