@@ -135,6 +135,37 @@ test("rejects a chapter that is not in the live Ijmatics chapter list", async()=
   assert.equal(result.data.actions.length,0);
 });
 
+test("publishes only a verified secure draft after an explicit instruction", async()=>{
+  const h=harness([
+    [{functionCall:{name:"publish_secure_test",args:{documentId:"test-draft-2"}}}],
+    [{text:"I will only publish when you explicitly ask."}],
+    [{functionCall:{name:"publish_secure_test",args:{documentId:"test-draft-2"}}}],
+    [{text:"The secure test is now published."}]
+  ]);
+  const testPath="projects/ijmatics/databases/(default)/documents/tests/test-draft-2";
+  const keyPath="projects/ijmatics/databases/(default)/documents/testKeys/test-draft-2";
+  h.documents.set("tests/test-draft-2",{name:testPath,fields:{
+    subject:{stringValue:"Physics"},chapter:{stringValue:"Alternating Current"},title:{stringValue:"AC test"},
+    secured:{booleanValue:true},published:{booleanValue:false},
+    questions:{arrayValue:{values:[{mapValue:{fields:{
+      question:{stringValue:"Question?"},options:{arrayValue:{values:["A","B","C","D"].map(stringValue=>({stringValue}))}}
+    }}}]}}
+  }});
+  h.documents.set("testKeys/test-draft-2",{name:keyPath,fields:{
+    answers:{arrayValue:{values:[{integerValue:"0"}]}},
+    explanations:{arrayValue:{values:[{stringValue:"Because this is the correct option."}]}}
+  }});
+
+  const denied=await call({message:"Review the AC test",history:[]});
+  assert.equal(denied.status,200);
+  assert.equal(h.documents.get("tests/test-draft-2").fields.published.booleanValue,false);
+
+  const published=await call({message:"Publish the AC test to students",history:[]});
+  assert.equal(published.status,200);
+  assert.equal(h.documents.get("tests/test-draft-2").fields.published.booleanValue,true);
+  assert.match(published.data.actions[0],/Published secure test/);
+});
+
 test("notice approval is signed, admin-bound, and cannot be forged by the browser", async()=>{
   const h=harness([
     [{functionCall:{name:"create_site_record",args:{collection:"notices",data:{title:"Schedule update",body:"New timetable posted."}}}}],
