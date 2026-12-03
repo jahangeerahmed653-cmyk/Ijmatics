@@ -442,7 +442,7 @@ async function chat(body,token,identity,env) {
             }
             const data=validateData('notices',args.data,identity.uid,mode);
             const normalized={...args,data};
-            delete normalized.data.createdAt; delete normalized.data.createdBy;
+            delete normalized.data.createdAt; delete normalized.data.createdBy; delete normalized.data.published;
             pendingActions.push({approvalToken:await signPendingActions({uid:identity.uid,exp:Date.now()+5*60*1000,nonce:crypto.randomUUID(),actions:[{name,args:normalized}]},env),summary:'Signed notice approval; expires in five minutes.'});
             result={awaitingAdministratorConfirmation:true,summary:mode==='create'
               ?'Prepared a public notice for review. Nothing has been saved; press Confirm Save only after checking the wording.'
