@@ -49,7 +49,18 @@ export default {
     if (request.method === "OPTIONS") return response(null, 204);
     try {
       if (url.pathname === "/health" && request.method === "GET") {
-        return json({ ok: true, service: "irmatics-email-scheduler" });
+        return json({
+          ok: true,
+          service: "irmatics-email-scheduler",
+          version: "2026-12-03.2",
+          configured: {
+            firebaseServiceAccount: Boolean(env.FIREBASE_SERVICE_ACCOUNT),
+            brevoApiKey: Boolean(env.BREVO_API_KEY),
+            brevoSenderEmail: validEmail(env.BREVO_SENDER_EMAIL),
+            unsubscribeSecret: Boolean(env.EMAIL_UNSUBSCRIBE_SECRET),
+            campaignsPaused: campaignsPaused(env)
+          }
+        });
       }
       if (url.pathname === "/unsubscribe" && request.method === "GET") {
         return html(await unsubscribePage(url.searchParams.get("uid") || "", url.searchParams.get("token") || "", env));
@@ -452,7 +463,11 @@ async function campaignApi(request, env, ctx) {
         textContent: `${message}\n\nThis is an Irmatics administrator test email. It was not sent to students.`,
         htmlContent: `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>${escapeHtml(message).replace(/\n/g, "<br>")}</p><hr><p style="color:#777;font-size:12px">Administrator test email. No students were emailed.</p></div>`
       }, env);
-      return json({ ok: true, message: `Test email accepted by Brevo for ${testRecipient}.` });
+      return json({
+        ok: true,
+        recipient: testRecipient,
+        message: `Test email accepted by Brevo for ${testRecipient}.`
+      });
     } catch (e) {
       return json({ error: e.message, stage: "brevo-send" }, 502);
     }
