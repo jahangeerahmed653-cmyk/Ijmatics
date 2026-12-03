@@ -10,6 +10,9 @@
  * Required variable:
  *   BREVO_SENDER_EMAIL         Verified Brevo sender email
  *
+ * Safety variable:
+ *   CAMPAIGNS_PAUSED           Defaults to true; set to false only after testing
+ *
  * Optional variables:
  *   BREVO_SENDER_NAME          Defaults to "Ijmatics"
  *   IJMATICS_ADMIN_EMAIL       Defaults to "jahangeerahmedu@gmail.com"
@@ -20,13 +23,19 @@
 
 const PROJECT_DEFAULT = "ijmatics";
 const ADMIN_DEFAULT = "jahangeerahmedu@gmail.com";
-const TEST_RECIPIENT = "jahangeerahmed653@gmail.com";
 const WORKER_ORIGIN = "https://ijmatics-email-scheduler.jahangeerahmedu.workers.dev";
 const BREVO_URL = "https://api.brevo.com/v3/smtp/email";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const FIREBASE_KEYS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const MAX_CAMPAIGNS = 5;
 const MAX_RECIPIENTS = 10;
+
+// Campaign delivery is paused unless Cloudflare variable CAMPAIGNS_PAUSED is explicitly false.
+// Administrator test emails remain available while student campaigns are paused.
+function campaignsPaused(env) {
+  const value = String(env.CAMPAIGNS_PAUSED ?? "true").trim().toLowerCase();
+  return !["false", "0", "no", "off"].includes(value);
+}
 const RETRY_MINUTES = [1, 5, 15];
 
 let serviceToken = "";
@@ -67,10 +76,12 @@ export default {
 
 function cors() {
   return {
-    "Access-Control-Allow-Origin": "https://ijmatics.geminilaunch.org",
+    "Access-Control-Allow-Origin": "https://irmatics.geminilaunch.org",
     "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+    "Pragma": "no-cache",
     "Vary": "Origin"
   };
 }
@@ -93,8 +104,9 @@ function setting(env, key) {
 }
 function headerValue(value, name) {
   const s = String(value || "").trim();
-  if (!s || /[\u0000-\u001F\u007F]/.test(s)) {
-    throw new Error(`${name} is missing or contains invalid characters. Check its Cloudflare setting.`);
+  // Brevo API keys are single-line ASCII values; reject bad bytes before Fetch builds Headers.
+  if (!s || /[\u0000-\u0020\u007F-\uFFFF]/.test(s)) {
+    throw new Error(`${name} is missing or contains invalid characters. Re-enter it as a single-line Cloudflare secret.`);
   }
   return s;
 }
@@ -141,8 +153,8 @@ function timestampMs(value) {
 
 /* Firebase admin identity: verify the signed-in Firebase ID token */
 
-async function getFirebaseKeys() {
-  if (cachedFirebaseKeys.length && Date.now() < firebaseKeysExpiry) return cachedFirebaseKeys;
+async function getFirebaseKeys(forceRefresh = false) {
+  if (!forceRefresh && cachedFirebaseKeys.length && Date.now() < firebaseKeysExpiry) return cachedFirebaseKeys;
   const r = await fetch(FIREBASE_KEYS_URL);
   if (!r.ok) throw new Error("Unable to validate Firebase sign-in right now.");
   const d = await r.json();
@@ -169,7 +181,8 @@ async function verifyIdToken(token, env) {
       !p.iat || p.iat > now + 300) {
     throw new Error("Your sign-in token is expired or invalid. Sign in again.");
   }
-  const jwk = (await getFirebaseKeys()).find(k => k.kid === h.kid);
+  let jwk = (await getFirebaseKeys()).find(k => k.kid === h.kid);
+  if (!jwk) jwk = (await getFirebaseKeys(true)).find(k => k.kid === h.kid);
   if (!jwk) throw new Error("Could not validate sign-in token. Sign in again.");
   const key = await crypto.subtle.importKey(
     "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
@@ -280,14 +293,33 @@ async function getServiceToken(env) {
 }
 
 async function firestore(pathOrUrl, env, options = {}) {
+  if (typeof pathOrUrl !== "string" || !pathOrUrl.trim()) {
+    throw new Error("Firestore path is empty or invalid.");
+  }
+  const input = pathOrUrl.trim();
+  let url;
+  if (/^https?:\/\//i.test(input)) {
+    const parsed = new URL(input);
+    const expectedPrefix = `/v1/projects/${project(env)}/databases/(default)/documents`;
+    if (parsed.protocol !== "https:" || parsed.hostname !== "firestore.googleapis.com" ||
+        !parsed.pathname.startsWith(expectedPrefix)) {
+      throw new Error("Firestore URL must target this project's Firestore documents endpoint.");
+    }
+    url = parsed.toString();
+  } else {
+    const resource = input.replace(/^\/+/, "");
+    if (resource.includes("://") || resource.startsWith("v1/") || resource.startsWith("projects/")) {
+      throw new Error("Pass a Firestore document/collection path, not a full URL or API resource name.");
+    }
+    url = `${docsBase(env)}/${resource}`;
+  }
   const token = await getServiceToken(env);
-  const url = pathOrUrl.startsWith("https://")
-    ? pathOrUrl
-    : `${docsBase(env)}/${pathOrUrl.replace(/^\/+/, "")}`;
   const r = await fetch(url, {
     ...options,
     headers: {
       Authorization: `Bearer ${token}`,
+      "Cache-Control": "no-cache",
+      "Pragma": "no-cache",
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...(options.headers || {})
     }
@@ -411,13 +443,15 @@ async function campaignApi(request, env, ctx) {
     try {
       subject = subjectValue(body.subject);
       message = messageValue(body.message);
+      const testRecipient = String(env.IJMATICS_ADMIN_EMAIL || ADMIN_DEFAULT).trim().toLowerCase();
+      if (!validEmail(testRecipient)) throw new Error("IJMATICS_ADMIN_EMAIL must be a valid administrator email address.");
       await sendBrevo({
-        to: TEST_RECIPIENT,
+        to: testRecipient,
         subject: `[Ijmatics test] ${subject}`,
         textContent: `${message}\n\nThis is an administrator test email. It was not sent to students.`,
         htmlContent: `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>${escapeHtml(message).replace(/\n/g, "<br>")}</p><hr><p style="color:#777;font-size:12px">Administrator test email. No students were emailed.</p></div>`
       }, env);
-      return json({ ok: true, message: `Test email accepted by Brevo for ${TEST_RECIPIENT}.` });
+      return json({ ok: true, message: `Test email accepted by Brevo for ${testRecipient}.` });
     } catch (e) {
       return json({ error: e.message, stage: "brevo-send" }, 502);
     }
@@ -465,9 +499,10 @@ async function campaignApi(request, env, ctx) {
     const id = crypto.randomUUID();
     const createdAt = new Date();
     const sendAfter = new Date(createdAt.getTime() + delay * 1000);
+    const paused = campaignsPaused(env);
     const campaign = {
       subject, message,
-      status: delay ? "scheduled" : "preparing",
+      status: paused ? "paused" : (delay ? "scheduled" : "preparing"),
       createdAt, sendAfter, delaySeconds: delay,
       recipientCount: 0, acceptedCount: 0, sentCount: 0,
       failedCount: 0, pendingCount: 0, uncertainCount: 0,
@@ -477,8 +512,14 @@ async function campaignApi(request, env, ctx) {
     };
     try {
       await putDoc(`emailCampaigns/${id}`, campaign, env);
-      if (!delay) ctx.waitUntil(processCampaign(id, env));
-      return json({ ok: true, campaignId: id, status: campaign.status, sendAfter: sendAfter.toISOString() });
+      if (!paused && !delay) ctx.waitUntil(processCampaign(id, env));
+      return json({
+        ok: true,
+        campaignId: id,
+        status: campaign.status,
+        campaignsPaused: paused,
+        sendAfter: sendAfter.toISOString()
+      });
     } catch (e) {
       return json({ error: `Could not create campaign: ${e.message}` }, 500);
     }
@@ -541,6 +582,10 @@ function due(value) {
 }
 
 async function processCampaign(id, env) {
+  if (campaignsPaused(env)) {
+    console.log("Campaign delivery is paused by CAMPAIGNS_PAUSED.");
+    return;
+  }
   const path = `emailCampaigns/${id}`;
   try {
     let doc = await getDoc(path, env);
@@ -712,10 +757,11 @@ async function updateCampaignCounts(id, env, lease) {
 }
 
 async function runScheduler(env) {
+  if (campaignsPaused(env)) return;
   try {
     const docs = await listDocs("emailCampaigns", env, 500);
     const dueCampaigns = docs
-      .filter(d => ["scheduled", "preparing", "sending"].includes(d.data.status) && due(d.data.sendAfter))
+      .filter(d => ["paused", "scheduled", "preparing", "sending"].includes(d.data.status) && due(d.data.sendAfter))
       .sort((a, b) => timestampMs(a.data.sendAfter) - timestampMs(b.data.sendAfter))
       .slice(0, MAX_CAMPAIGNS);
     for (const c of dueCampaigns) await processCampaign(c.id, env);
