@@ -136,6 +136,51 @@ test("rejects a chapter that is not in the live Ijmatics chapter list", async()=
   assert.equal(result.data.actions.length,0);
 });
 
+test("deletes only one allowed record after an explicit signed confirmation", async()=>{
+  const h=harness([
+    [{functionCall:{name:"delete_site_record",args:{collection:"notices",documentId:"notice-old-1"}}}],
+    [{text:"I will not delete it without your clear instruction."}],
+    [{functionCall:{name:"delete_site_record",args:{collection:"notices",documentId:"notice-old-1"}}}],
+    [{text:"I prepared this notice for deletion review."}]
+  ]);
+  h.documents.set("notices/notice-old-1",{
+    name:"projects/ijmatics/databases/(default)/documents/notices/notice-old-1",
+    fields:{title:{stringValue:"Old notice"},body:{stringValue:"Expired schedule"}}
+  });
+
+  const denied=await call({message:"Do not delete the old notice",history:[]});
+  assert.equal(denied.status,200);
+  assert.equal(denied.data.pendingActions.length,0);
+  assert.ok(h.documents.has("notices/notice-old-1"));
+
+  const prepared=await call({message:"Delete the old notice",history:[]});
+  assert.equal(prepared.status,200);
+  assert.equal(prepared.data.pendingActions.length,1);
+  assert.ok(h.documents.has("notices/notice-old-1"));
+  const token=prepared.data.pendingActions[0].approvalToken;
+
+  const forged=await call({approveChanges:true,pendingActions:[{name:"delete_site_record",args:{collection:"notices",documentId:"notice-old-1"}}]});
+  assert.equal(forged.status,400);
+  assert.ok(h.documents.has("notices/notice-old-1"));
+
+  const confirmed=await call({approveChanges:true,approvalToken:token});
+  assert.equal(confirmed.status,200);
+  assert.equal(h.documents.has("notices/notice-old-1"),false);
+  assert.match(confirmed.data.actions[0],/Deleted notices record/);
+});
+
+test("refuses deletion of tests even when the model requests it", async()=>{
+  const h=harness([
+    [{functionCall:{name:"delete_site_record",args:{collection:"tests",documentId:"test-1"}}}],
+    [{text:"Tests cannot be deleted by JanAI."}]
+  ]);
+  h.documents.set("tests/test-1",{name:"projects/ijmatics/databases/(default)/documents/tests/test-1",fields:{title:{stringValue:"Protected test"}}});
+  const result=await call({message:"Delete this test",history:[]});
+  assert.equal(result.status,200);
+  assert.equal(result.data.pendingActions.length,0);
+  assert.ok(h.documents.has("tests/test-1"));
+});
+
 test("publishes only a verified secure draft after an explicit instruction", async()=>{
   const h=harness([
     [{functionCall:{name:"publish_secure_test",args:{documentId:"test-draft-2"}}}],
