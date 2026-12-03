@@ -47,6 +47,13 @@ jobs:
           grep -q "name:'delete_site_record'" janaiworker.js
           grep -q 'hasExplicitDeleteIntent(body.message)' janaiworker.js
           grep -q 'DELETE_COLLECTIONS.has(collection)' janaiworker.js
+          grep -q 'name = "janaiworker-staging"' wrangler.janai.toml
+          grep -q 'main = "janaiworker.js"' wrangler.janai.toml
+          grep -q 'binding = "AI"' wrangler.janai.toml
+          if grep -q 'name = "janaiworker"' wrangler.janai.toml; then
+            echo 'The JanAI Wrangler config must not target the production Worker by default.'
+            exit 1
+          fi
           if grep -q 'body.pendingActions' janaiworker.js; then
             echo 'Unsafe browser-supplied pending actions remain in the Worker.'
             exit 1
