@@ -68,10 +68,4 @@ class D1Client{
  }
 }
 window.ijmFirestore=function(auth){return new D1Client(auth);};
-if(window.firebase&&firebase.firestore){
- try{
-  firebase.firestore.FieldValue.serverTimestamp=()=>new Date().toISOString();
-  firebase.firestore.Timestamp.fromDate=(date)=>new Date(date).toISOString();
- }catch(e){console.warn('Timestamp compatibility helpers could not be installed.',e);}
-}
 })();
