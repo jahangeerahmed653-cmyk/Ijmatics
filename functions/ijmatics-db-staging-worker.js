@@ -71,11 +71,13 @@ async function authorizeRead(env,identity,path,doc) {
   if(top==='discussions'||top==='reports') return top==='discussions';
   return false;
 }
-function validateStudentWrite(identity,path,data,mode) {
+function validateStudentWrite(identity,path,data,mode,existing) {
   const p=path.split('/');
   if(p[0]==='users'&&p[1]===identity.uid&&p.length===2) {
     const keys=Object.keys(data||{});
-    if(mode==='delete'||keys.some(k=>!STUDENT_WRITABLE_PROFILE_FIELDS.has(k))) throw new Error('Students may update only their public display name.');
+    const initial=(!existing&&(mode==='create'||mode==='put')&&keys.every(k=>['email','displayName','createdAt'].includes(k))&&(!data.email||String(data.email).toLowerCase()===identity.email));
+    const profileUpdate=(mode==='patch'||mode==='put')&&keys.length>0&&keys.every(k=>STUDENT_WRITABLE_PROFILE_FIELDS.has(k));
+    if(!initial&&!profileUpdate) throw new Error('Students may create their own basic profile and later update only their public display name.');
     return;
   }
   if(p[0]==='users'&&p[1]===identity.uid&&p.length===4&&p[2]==='results') {
@@ -91,7 +93,7 @@ function validateStudentWrite(identity,path,data,mode) {
   }
   if(p[0]==='discussions'&&p.length===2) {
     if(mode==='create'&&data.authorUid===identity.uid) return;
-    if(mode==='update'&&data.authorUid===identity.uid) return;
+    if((mode==='patch'||mode==='put'||mode==='delete')&&existing&&existing.authorUid===identity.uid&&(!data.authorUid||data.authorUid===identity.uid)) return;
   }
   if(p[0]==='discussions'&&p.length===4&&p[2]==='replies') {
     if(mode==='create'&&data.authorUid===identity.uid) return;
@@ -119,7 +121,9 @@ async function checkAccess(env,identity,path,mode,data) {
     if(!PUBLIC_COLLECTIONS.has(c.collection)&&!['tests','challenges','discussions'].includes(c.collection)) throw new Error('You do not have permission to list this collection.');
     return;
   }
-  validateStudentWrite(identity,path,data,mode);
+  const current=await fetchDoc(env,path);
+  const existing=current?JSON.parse(current.data_json):null;
+  validateStudentWrite(identity,path,data,mode,existing);
 }
 async function saveDoc(env,path,data,mode) {
   const c=cleanPath(path);
@@ -179,7 +183,7 @@ async function handle(request,env) {
       const path=cleanPath(a.path).path;
       const mode=String(a.mode||'');
       if(!['create','put','patch','delete'].includes(mode)) throw new Error('Unsupported batch action.');
-      await checkAccess(env,identity,path,mode==='delete'?'delete':'write',a.data||{});
+      await checkAccess(env,identity,path,mode,a.data||{});
       if(mode==='delete') statements.push(env.DB.prepare('DELETE FROM documents WHERE path=?').bind(path));
       else {
         const c=cleanPath(path),existing=await fetchDoc(env,path);
@@ -197,7 +201,7 @@ async function handle(request,env) {
   if(['create','put','patch','delete'].includes(op)) {
     const {path}=cleanPath(body.path);
     const mode=op;
-    await checkAccess(env,identity,path,mode==='delete'?'delete':'write',body.data||{});
+    await checkAccess(env,identity,path,mode,body.data||{});
     if(mode==='delete') { await env.DB.prepare('DELETE FROM documents WHERE path=?').bind(path).run(); return response({ok:true},200,origin); }
     const doc=await saveDoc(env,path,body.data||{},mode);
     return response({ok:true,doc},200,origin);
