@@ -8,7 +8,7 @@ function response(data,status=200,origin='') {
   return new Response(JSON.stringify(data),{status,headers});
 }
 function allowedOrigin(origin) {
-  return ['https://ijmatics-staging.pages.dev','https://6943ffdd.ijmatics-staging.pages.dev'].includes(origin);
+  try { const u=new URL(origin); return u.protocol==='https:' && (u.hostname==='ijmatics-staging.pages.dev' || /^[a-f0-9]{8,}\.ijmatics-staging\.pages\.dev$/.test(u.hostname)); } catch { return false; }
 }
 async function getIdentity(request,env) {
   const auth=request.headers.get('Authorization')||'';
