@@ -8,7 +8,7 @@ function response(data,status=200,origin='') {
   return new Response(JSON.stringify(data),{status,headers});
 }
 function allowedOrigin(origin) {
-  return ['https://ijmatics-staging.pages.dev'].includes(origin);
+  return ['https://ijmatics-staging.pages.dev','https://6943ffdd.ijmatics-staging.pages.dev'].includes(origin);
 }
 async function getIdentity(request,env) {
   const auth=request.headers.get('Authorization')||'';
