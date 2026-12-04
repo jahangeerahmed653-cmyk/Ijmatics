@@ -447,11 +447,11 @@ async function submitPublishedTest(auto){
  try{
   const ref=db.collection('users').doc(signedInUser.uid).collection('results').doc(t.id);
   await ref.set({testId:t.id,testTitle:t.title||'Chapter Test',subject:t.subject,chapter:t.chapter,selected,createdAt:s1Ts(),autoSubmitted:!!auto});
-  const saved=await ref.get(),result=saved.data()||{},score=Number(result.score||0),total=Number(result.total||qs.length);
-  toast((auto?'Time is up. ':'')+'Result saved: '+score+'/'+total);
+  const saved=await ref.get(),result=saved.data()||{},total=Number(result.total||qs.length),hasScore=typeof result.score==='number',score=hasScore?result.score:null;
+  toast((auto?'Time is up. ':'')+(hasScore?'Result saved: '+score+'/'+total:'Your submission was saved. Marks will appear when answers are released.'));
   const idx=Number(t.index);activePublishedTest=null;await loadChapterAttempts(idx);
   const host=document.getElementById('tests-'+idx);
-  host.innerHTML='<div class="card"><h3>Test submitted</h3><p>Your score: <b>'+score+'/'+total+'</b></p><p>Your result has been saved in your chapter results.</p><button class="btn btn-secondary" onclick="loadChapterContent('+idx+',&quot;'+escapeHtml(t.chapter)+'&quot;)">Back to chapter tests</button></div>';
+  host.innerHTML='<div class="card"><h3>Test submitted</h3><p>'+(hasScore?'Your score: <b>'+score+'/'+total+'</b>':'Your answers have been saved. Marks are not released yet.')+'</p><p>Your result has been saved in your chapter results.</p><button class="btn btn-secondary" onclick="loadChapterContent('+idx+',&quot;'+escapeHtml(t.chapter)+'&quot;)">Back to chapter tests</button></div>';
  }catch(e){console.error(e);toast('Test finished, but result could not be saved. Please try again.');activePublishedTest=null}
 }
 let adminQuestionCount=0;
