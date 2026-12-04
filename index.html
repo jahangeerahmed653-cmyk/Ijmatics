@@ -1281,7 +1281,7 @@ async function s2SaveChal(publish){
  try{
   const id=date+'_'+type,open=new Date(date+'T00:00:00'),close=new Date(open.getTime());close.setDate(close.getDate()+1);
   const b=db.batch();
-  b.set(db.collection('challenges').doc(id),{date,type,title,subject:subject||'',duration,weekId:s2Week(date),opensAt:open.toISOString(),closesAt:close.toISOString(),questions,published:!!publish,createdAt:s1Ts(),createdBy:signedInUser.email});
+  b.set(db.collection('challenges').doc(id),{date,type,title,subject:subject||'',duration,weekId:s2Week(date),opensAt:open.toISOString(),closesAt:close.toISOString(),questions,release:'immediate',published:!!publish,createdAt:s1Ts(),createdBy:signedInUser.email});
   b.set(db.collection('challengeKeys').doc(id),{answers,explanations,updatedAt:s1Ts()});
   await b.commit();toast(publish?'Challenge published.':'Draft saved.');s2ChalAdmin();
  }catch(e){console.error(e);toast('Could not save challenge. Check Firestore rules.')}
