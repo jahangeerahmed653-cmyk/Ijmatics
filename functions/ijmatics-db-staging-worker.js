@@ -38,12 +38,12 @@ function cleanCollection(value) {
 }
 function parseDoc(row) { return {id:row.document_id,...JSON.parse(row.data_json)}; }
 async function fetchDoc(env,path) {
-  return env.DB.prepare('SELECT path,collection,document_id,parent_path,data_json FROM documents WHERE path=?').bind(path).first();
+  return env.DB.prepare('SELECT path,collection,document_id,parent_path,data_json,created_at,updated_at FROM documents WHERE path=?').bind(path).first();
 }
 async function fetchCollection(env,path) {
   const c=cleanCollection(path);
-  const rows=await env.DB.prepare('SELECT path,collection,document_id,parent_path,data_json FROM documents WHERE parent_path=? ORDER BY updated_at DESC LIMIT 500').bind(c.path).all();
-  return (rows.results||[]).map(r=>({path:r.path,data:parseDoc(r)}));
+  const rows=await env.DB.prepare('SELECT path,collection,document_id,parent_path,data_json,created_at,updated_at FROM documents WHERE parent_path=? ORDER BY updated_at DESC LIMIT 500').bind(c.path).all();
+  return (rows.results||[]).map(r=>({path:r.path,data:parseDoc(r),updatedAt:r.updated_at}));
 }
 async function isReleased(env,uid,id,kind) {
   const col=kind==='challenge'?'challenges':'tests';
@@ -147,10 +147,11 @@ async function prepareStudentResult(env,identity,path,data) {
   data.selected.forEach((choice,i)=>{if(Number(choice)===Number(answers[i]))score++;});
   return {...data,testId,score,total:questions.length,percentage:Math.round(score/questions.length*1000)/10};
 }
-async function saveDoc(env,path,data,mode) {
+async function saveDoc(env,path,data,mode,expectedUpdatedAt=null) {
   const c=cleanPath(path);
   const now=new Date().toISOString();
   const existing=await fetchDoc(env,path);
+  if(expectedUpdatedAt&&existing?.updated_at!==expectedUpdatedAt) throw new Error('This record changed after the review was prepared. Please reload it and prepare the change again.');
   let value=data||{};
   if(mode==='patch') {
     if(!existing) throw new Error('Record not found.');
@@ -181,7 +182,7 @@ async function handle(request,env) {
     if(!identity.admin&&path.startsWith('tests/')) {
       data.questions=(data.questions||[]).map(q=>({question:q.question,options:q.options,topic:q.topic||'',difficulty:q.difficulty||''}));
     }
-    return response({exists:true,doc:data},200,origin);
+    return response({exists:true,doc:data,updatedAt:row.updated_at},200,origin);
   }
   if(op==='list') {
     const c=cleanCollection(body.path);
@@ -189,14 +190,14 @@ async function handle(request,env) {
     let rows=await fetchCollection(env,c.path);
     if(!identity.admin&&c.collection==='tests') rows=rows.filter(x=>x.data.published===true);
     if(!identity.admin&&c.collection==='challenges') rows=rows.filter(x=>x.data.published===true);
-    return response({docs:rows.map(x=>({id:x.data.id,data:x.data}))},200,origin);
+    return response({docs:rows.map(x=>({id:x.data.id,data:x.data,updatedAt:x.updatedAt}))},200,origin);
   }
   if(op==='group') {
     const group=String(body.collection||'');
     if(!['results','challengeResults'].includes(group)) throw new Error('Unsupported collection group.');
     if(!identity.admin) throw new Error('Only administrators can use collection-group queries.');
-    const rows=await env.DB.prepare('SELECT path,collection,document_id,parent_path,data_json FROM documents WHERE collection=? ORDER BY updated_at DESC LIMIT 5000').bind(group).all();
-    return response({docs:(rows.results||[]).map(r=>({id:r.document_id,path:r.path,data:parseDoc(r)}))},200,origin);
+    const rows=await env.DB.prepare('SELECT path,collection,document_id,parent_path,data_json,updated_at FROM documents WHERE collection=? ORDER BY updated_at DESC LIMIT 5000').bind(group).all();
+    return response({docs:(rows.results||[]).map(r=>({id:r.document_id,path:r.path,data:parseDoc(r),updatedAt:r.updated_at}))},200,origin);
   }
   if(op==='batch') {
     if(!Array.isArray(body.actions)||!body.actions.length||body.actions.length>100) throw new Error('Invalid batch.');
@@ -224,10 +225,15 @@ async function handle(request,env) {
     const {path}=cleanPath(body.path);
     const mode=op;
     await checkAccess(env,identity,path,mode,body.data||{});
-    if(mode==='delete') { await env.DB.prepare('DELETE FROM documents WHERE path=?').bind(path).run(); return response({ok:true},200,origin); }
+    if(mode==='delete') {
+      const current=await fetchDoc(env,path);
+      if(body.expectedUpdatedAt&&current?.updated_at!==body.expectedUpdatedAt) throw new Error('This record changed after the review was prepared. Reload it and prepare deletion again.');
+      await env.DB.prepare('DELETE FROM documents WHERE path=?').bind(path).run();
+      return response({ok:true},200,origin);
+    }
     let data=body.data||{};
     if(!identity.admin) data=await prepareStudentResult(env,identity,path,data);
-    const doc=await saveDoc(env,path,data,mode);
+    const doc=await saveDoc(env,path,data,mode,body.expectedUpdatedAt||null);
     return response({ok:true,doc},200,origin);
   }
   throw new Error('Unsupported operation.');
