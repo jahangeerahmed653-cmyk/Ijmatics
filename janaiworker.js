@@ -49,7 +49,15 @@ const TOOL_DECLARATIONS = [{functionDeclarations:[
 ]}];
 
 function json(data,status=200,headers={}) { return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers}}); }
-function cors(origin,env) { const allowed=(env.SITE_ORIGIN||'').replace(/\/$/,''); const ok=!!allowed&&origin===allowed; return {'Access-Control-Allow-Origin':ok?origin:'null','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Vary':'Origin'}; }
+function allowedSiteOrigins(env) {
+  return [...new Set([...(env.SITE_ORIGINS||'').split(','), env.SITE_ORIGIN||'']
+    .map(value=>String(value||'').trim().replace(/\/$/,''))
+    .filter(Boolean))];
+}
+function cors(origin,env) {
+  const ok=!!origin&&allowedSiteOrigins(env).includes(origin);
+  return {'Access-Control-Allow-Origin':ok?origin:'null','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Vary':'Origin'};
+}
 function encodeValue(v) {
   if(v===null)return {nullValue:null};
   if(typeof v==='string')return {stringValue:v};
@@ -549,7 +557,7 @@ export default {async fetch(request,env) {
   const declaredLength=Number(request.headers.get('Content-Length')||0);
   if(declaredLength>900000)return json({error:'Request is too large. Split the content into smaller saves.'},413,headers);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
-  if(!env.SITE_ORIGIN||origin!==(env.SITE_ORIGIN||'').replace(/\/$/,''))return json({error:'Origin not allowed or SITE_ORIGIN is not configured.'},403,headers);
+  if(!origin||!allowedSiteOrigins(env).includes(origin))return json({error:'Origin not allowed or no matching SITE_ORIGIN/SITE_ORIGINS entry is configured.'},403,headers);
   const url=new URL(request.url); if(url.pathname!=='/chat')return json({error:'Not found.'},404,headers);
   if(request.method!=='POST')return json({error:'Use POST.'},405,headers);
   const auth=request.headers.get('Authorization')||''; const token=auth.startsWith('Bearer ')?auth.slice(7):'';
