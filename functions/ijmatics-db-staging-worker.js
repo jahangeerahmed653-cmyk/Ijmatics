@@ -40,9 +40,10 @@ function parseDoc(row) { return {id:row.document_id,...JSON.parse(row.data_json)
 async function fetchDoc(env,path) {
   return env.DB.prepare('SELECT path,collection,document_id,parent_path,data_json,created_at,updated_at FROM documents WHERE path=?').bind(path).first();
 }
-async function fetchCollection(env,path) {
+async function fetchCollection(env,path,limit=500) {
   const c=cleanCollection(path);
-  const rows=await env.DB.prepare('SELECT path,collection,document_id,parent_path,data_json,created_at,updated_at FROM documents WHERE parent_path=? ORDER BY updated_at DESC LIMIT 500').bind(c.path).all();
+  const safeLimit=Math.max(1,Math.min(500,Number(limit)||500));
+  const rows=await env.DB.prepare('SELECT path,collection,document_id,parent_path,data_json,created_at,updated_at FROM documents WHERE parent_path=? ORDER BY updated_at DESC LIMIT ?').bind(c.path,safeLimit).all();
   return (rows.results||[]).map(r=>({path:r.path,data:parseDoc(r),updatedAt:r.updated_at}));
 }
 async function isReleased(env,uid,id,kind) {
@@ -186,7 +187,7 @@ async function handle(request,env) {
   if(op==='list') {
     const c=cleanCollection(body.path);
     await checkAccess(env,identity,c.path,'read');
-    let rows=await fetchCollection(env,c.path);
+    let rows=await fetchCollection(env,c.path,body.limit);
     if(!identity.admin&&c.collection==='tests') rows=rows.filter(x=>x.data.published===true);
     if(!identity.admin&&c.collection==='challenges') rows=rows.filter(x=>x.data.published===true);
     return response({docs:rows.map(x=>({id:x.data.id,data:x.data,updatedAt:x.updatedAt}))},200,origin);
