@@ -47,11 +47,13 @@ class D1Client{
  constructor(auth){this.auth=auth;}
  async call(body){
   const user=this.auth.currentUser;
-  if(!user)throw new Error('Sign in to continue.');
+  if(!user)throw Object.assign(new Error('Sign in to continue.'),{code:'unauthenticated'});
   const token=await user.getIdToken();
-  const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(body)});
+  let r;
+  try{r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(body)});}
+  catch(e){throw Object.assign(new Error('Could not reach the staging D1 API. Check the staging site origin, Worker availability and network connection.'),{code:'unavailable'});}
   const data=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(data.error||('Database request failed ('+r.status+').'));
+  if(!r.ok){const code=r.status===401?'unauthenticated':r.status===403?'permission-denied':r.status===404?'not-found':r.status===429?'resource-exhausted':'unavailable';throw Object.assign(new Error(data.error||('D1 request failed ('+r.status+').')),{code});}
   return data;
  }
  collection(name){return new CollectionReference(this,String(name));}
