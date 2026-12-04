@@ -707,13 +707,13 @@ loadChapterAttempts=async function(index){
  const host=document.getElementById('attempts-'+index);if(!host||!signedInUser)return;
  try{
   const chapter=subjectData[currentSubject][index][0];
-  const rows=(await s1LoadResults()).filter(x=>x.subject===currentSubject&&x.chapter===chapter).sort((a,b)=>((b.createdAt&&b.createdAt.seconds)||0)-((a.createdAt&&a.createdAt.seconds)||0));
+  const rows=(await s1LoadResults()).filter(x=>x.subject===currentSubject&&x.chapter===chapter).sort((a,b)=>s2Sec(b.createdAt,a.createdAt));
   if(!rows.length){host.innerHTML='<small>Your chapter test results will appear here.</small>';return}
   const out=await Promise.all(rows.map(async x=>{
    let label,review='';
    if(typeof x.score==='number'){label=Number(x.score)+'/'+Number(x.total||0)+' ('+s1Pct(x.score,x.total)+'%)'}
    else{const key=await s1FetchKey(x.testId);if(key){const sc=s1Score(x.selected||[],key.answers);label=sc+'/'+x.total+' ('+s1Pct(sc,x.total)+'%)'}else label='Submitted · marks not released yet';review='<button class="btn btn-secondary" onclick="s1ReviewResult(&quot;'+s1Esc(x.testId)+'&quot;,'+index+')">Review</button>'}
-   const d=x.createdAt&&x.createdAt.toDate?x.createdAt.toDate().toLocaleDateString():'';
+   const d=s2Date(x.createdAt);
    return '<div class="s1-row"><div><b>'+s1Esc(x.testTitle||'Chapter test')+'</b><br><small>'+s1Esc(label)+(d?' · '+d:'')+'</small></div><div class="acts">'+review+'</div></div>';
   }));
   host.innerHTML='<h4 style="font-size:13px">Your results</h4>'+out.join('');
@@ -857,8 +857,10 @@ const s2IsAdmin=()=>!!signedInUser&&signedInUser.emailVerified===true&&(signedIn
 const s2D=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const s2Today=()=>s2D(new Date());
 function s2Week(ds){const d=new Date(ds+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return s2D(d)}
-function s2Date(ts){return ts&&ts.toDate?ts.toDate().toLocaleDateString():''}
-const s2Sec=(a,b)=>((a&&a.seconds)||0)-((b&&b.seconds)||0);
+function s2Time(ts){if(ts&&typeof ts.toDate==='function')return ts.toDate().getTime();if(ts&&typeof ts.seconds==='number')return ts.seconds*1000;const n=Date.parse(ts);return Number.isFinite(n)?n:0}
+function s2Date(ts){const n=s2Time(ts);return n?new Date(n).toLocaleDateString():''}
+function s2DateTime(ts){const n=s2Time(ts);return n?new Date(n).toLocaleString():''}
+const s2Sec=(a,b)=>s2Time(a)-s2Time(b);
 
 /* ---------- charts ---------- */
 function s2Line(vals){
@@ -1418,7 +1420,7 @@ async function s2LiveAdmin(){
   const snap=await db.collection('liveClasses').get();
   const items=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>s2Sec(b.startsAt,a.startsAt)||s2Sec(b.createdAt,a.createdAt));
   host.innerHTML='<div class="card"><h4 style="font-size:13px;margin-bottom:8px">Add a live class link</h4><div class="form-group"><label>Title</label><input id="s2-l-title" class="field" placeholder="e.g. Physics – Electrostatics live class"></div><div class="form-group"><label>Subject (optional)</label><select id="s2-l-subj" class="field s2-subj" data-all="1"></select></div><div class="form-group"><label>Date and time (optional)</label><input id="s2-l-when" type="datetime-local" class="field"></div><div class="form-group"><label>Description (optional)</label><textarea id="s2-l-desc" class="field" rows="2"></textarea></div><div class="form-group"><label>Class link (https://… Zoom, Google Meet, YouTube Live)</label><input id="s2-l-url" class="field" type="url" placeholder="https://..."></div><button class="btn" onclick="s2SaveLive()">Add live class</button></div><div class="card"><h4 style="font-size:13px;margin-bottom:6px">Live class links</h4>'+
-  (items.length?items.map(x=>'<div class="s1-row"><div><b>'+s1Esc(x.title)+'</b><br><small>'+s1Esc(x.subject||'')+(x.startsAt?' · '+x.startsAt.toDate().toLocaleString():'')+'</small></div><div class="acts"><button class="btn btn-secondary" onclick="s2DelLive(\''+x.id+'\')">Delete</button></div></div>').join(''):'Nothing added yet.')+'</div>';
+  (items.length?items.map(x=>'<div class="s1-row"><div><b>'+s1Esc(x.title)+'</b><br><small>'+s1Esc(x.subject||'')+(x.startsAt?' · '+s2DateTime(x.startsAt):'')+'</small></div><div class="acts"><button class="btn btn-secondary" onclick="s2DelLive(\''+x.id+'\')">Delete</button></div></div>').join(''):'Nothing added yet.')+'</div>';
   s2RefreshSubjectSelects();
  }catch(e){console.error(e);host.textContent=adminErrorText(e)}
 }
@@ -1439,7 +1441,7 @@ async function s2LoadLive(){
  try{
   const snap=await db.collection('liveClasses').get();
   const items=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>s2Sec(b.startsAt,a.startsAt)||s2Sec(b.createdAt,a.createdAt));
-  host.innerHTML=items.length?'<h3 style="font-size:15px;margin:6px 0 10px">Live classes</h3>'+items.map(x=>'<div class="card"><span class="tag">'+s1Esc(x.subject||'Live class')+'</span><h3 style="margin:8px 0 4px;font-size:16px">'+s1Esc(x.title)+'</h3>'+(x.startsAt?'<p class="subtitle" style="margin:0 0 8px">'+x.startsAt.toDate().toLocaleString()+'</p>':'')+(x.description?'<p style="font-size:13px;margin-bottom:10px">'+s1Esc(x.description)+'</p>':'')+'<a class="btn" style="display:inline-block;text-decoration:none" href="'+s1Esc(x.url)+'" target="_blank" rel="noopener">Join / open class</a></div>').join(''):'';
+  host.innerHTML=items.length?'<h3 style="font-size:15px;margin:6px 0 10px">Live classes</h3>'+items.map(x=>'<div class="card"><span class="tag">'+s1Esc(x.subject||'Live class')+'</span><h3 style="margin:8px 0 4px;font-size:16px">'+s1Esc(x.title)+'</h3>'+(x.startsAt?'<p class="subtitle" style="margin:0 0 8px">'+s2DateTime(x.startsAt)+'</p>':'')+(x.description?'<p style="font-size:13px;margin-bottom:10px">'+s1Esc(x.description)+'</p>':'')+'<a class="btn" style="display:inline-block;text-decoration:none" href="'+s1Esc(x.url)+'" target="_blank" rel="noopener">Join / open class</a></div>').join(''):'';
  }catch(e){console.warn(e)}
 }
 const s2ShowPageOrig3=showPage;
