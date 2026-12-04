@@ -53,7 +53,8 @@ function json(data,status=200,headers={}) { return new Response(JSON.stringify(d
 function allowedSiteOrigins(env) {
   return [...new Set(['https://ijmatics-staging.pages.dev','https://6943ffdd.ijmatics-staging.pages.dev', ...(env.SITE_ORIGINS||'').split(','), env.SITE_ORIGIN||''].map(value=>String(value).trim().replace(/\/+$/,'')).filter(Boolean))];
 }
-function cors(origin,env) { const ok=!!origin&&allowedSiteOrigins(env).includes(origin); return {'Access-Control-Allow-Origin':ok?origin:'null','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Vary':'Origin'}; }
+function isAllowedSiteOrigin(origin,env) { if(allowedSiteOrigins(env).includes(origin)) return true; try { const u=new URL(origin); return u.protocol==='https:' && /^[a-f0-9]{8,}\.ijmatics-staging\.pages\.dev$/.test(u.hostname); } catch { return false; } }
+function cors(origin,env) { const ok=!!origin&&isAllowedSiteOrigin(origin,env); return {'Access-Control-Allow-Origin':ok?origin:'null','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Vary':'Origin'}; }
 function encodeValue(v) {
   if(v===null)return {nullValue:null};
   if(typeof v==='string')return {stringValue:v};
@@ -627,7 +628,7 @@ export default {async fetch(request,env) {
   const declaredLength=Number(request.headers.get('Content-Length')||0);
   if(declaredLength>900000)return json({error:'Request is too large. Split the content into smaller saves.'},413,headers);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
-  if(!origin||!allowedSiteOrigins(env).includes(origin))return json({error:'Origin not allowed or no matching SITE_ORIGIN/SITE_ORIGINS entry is configured.'},403,headers);
+  if(!origin||!isAllowedSiteOrigin(origin,env))return json({error:'Origin not allowed or no matching SITE_ORIGIN/SITE_ORIGINS entry is configured.'},403,headers);
   const url=new URL(request.url); if(url.pathname!=='/chat')return json({error:'Not found.'},404,headers);
   if(request.method!=='POST')return json({error:'Use POST.'},405,headers);
   const auth=request.headers.get('Authorization')||''; const token=auth.startsWith('Bearer ')?auth.slice(7):'';
