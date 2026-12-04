@@ -8,7 +8,7 @@ const ADMIN_MANAGEMENT_OPTIONS = [
 function adminErrorText(error) {
   const code = String(error?.code || 'unknown').replace(/[^a-zA-Z0-9/_-]/g, '');
   const message = String(error?.message || '');
-  if (/database\\s+\\(default\\)\\s+does not exist|database.*(?:does not exist|not configured)/i.test(message)) {
+  if (/database\s+\(default\)\s+does not exist|database.*(?:does not exist|not configured)/i.test(message)) {
     return 'The staging Firestore database is missing: the (default) database does not exist. Database-dependent actions cannot complete until the database is configured. (' + code + ')';
   }
   const advice = {
