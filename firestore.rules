@@ -27,10 +27,22 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if owns(uid);
       allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly([
+          'email', 'displayName', 'publicName', 'createdAt'
+        ])
         && request.resource.data.email == request.auth.token.email
-        && (!('role' in request.resource.data)
-            || request.resource.data.role != 'admin');
-      allow update, delete: if false;
+        && request.resource.data.displayName is string
+        && request.resource.data.createdAt is timestamp
+        && (!('publicName' in request.resource.data)
+            || request.resource.data.publicName is string);
+      // Students may set their public display label, but cannot change
+      // their email, role, status, or other administrator-controlled fields.
+      allow update: if owns(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['publicName'])
+        && request.resource.data.publicName is string
+        && request.resource.data.publicName.size() <= 40;
+      allow delete: if false;
 
       match /results/{resultId} {
         allow read: if owns(uid);
@@ -39,13 +51,57 @@ service cloud.firestore {
             'testId', 'testTitle', 'subject', 'chapter', 'total',
             'selected', 'score', 'percentage', 'createdAt',
             'submittedAt', 'duration', 'answers', 'autoSubmitted'
-          ]);
+          ])
+          && request.resource.data.keys().hasAll([
+            'testId', 'subject', 'chapter', 'total', 'createdAt'
+          ])
+          && request.resource.data.testId is string
+          && request.resource.data.subject is string
+          && request.resource.data.chapter is string
+          && request.resource.data.total is int
+          && request.resource.data.total >= 1
+          && request.resource.data.total <= 500
+          && request.resource.data.createdAt is timestamp
+          && (
+            (('selected' in request.resource.data)
+              && request.resource.data.selected is list
+              && request.resource.data.selected.size() == request.resource.data.total
+              && !('score' in request.resource.data))
+            ||
+            (('score' in request.resource.data)
+              && request.resource.data.score is int
+              && request.resource.data.score >= 0
+              && request.resource.data.score <= request.resource.data.total
+              && !('selected' in request.resource.data))
+          )
+          && (!('testTitle' in request.resource.data)
+              || request.resource.data.testTitle is string)
+          && (!('autoSubmitted' in request.resource.data)
+              || request.resource.data.autoSubmitted is bool)
+          && (!('percentage' in request.resource.data)
+              || (request.resource.data.percentage is number
+                  && request.resource.data.percentage >= 0
+                  && request.resource.data.percentage <= 100));
         allow update, delete: if false;
       }
 
       match /challengeResults/{challengeId} {
         allow read: if owns(uid);
-        allow create: if owns(uid);
+        allow create: if owns(uid)
+          && request.resource.data.keys().hasOnly([
+            'challengeId', 'selected', 'total', 'date', 'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'challengeId', 'selected', 'total', 'date', 'createdAt'
+          ])
+          && request.resource.data.challengeId == challengeId
+          && request.resource.data.selected is list
+          && request.resource.data.total is int
+          && request.resource.data.total >= 1
+          && request.resource.data.total <= 500
+          && request.resource.data.selected.size() == request.resource.data.total
+          && request.resource.data.date is string
+          && request.resource.data.createdAt is timestamp;
         allow update, delete: if false;
       }
     }
@@ -96,10 +152,16 @@ service cloud.firestore {
     // Answer keys stay private to the verified administrator until a
     // dedicated, release-aware answer-review endpoint is implemented.
     match /testKeys/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin()
+        || (signedIn()
+            && get(/databases/$(database)/documents/tests/$(id)).data.answersReleased == true);
+      allow write: if isAdmin();
     }
     match /challengeKeys/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin()
+        || (signedIn()
+            && get(/databases/$(database)/documents/challenges/$(id)).data.answersReleased == true);
+      allow write: if isAdmin();
     }
 
     // Community: authenticated users can read discussions and replies;
@@ -129,9 +191,9 @@ service cloud.firestore {
     // Public leaderboard data contains display names and scores only.
     match /challengeScores/{id} {
       allow read: if signedIn();
-      allow create: if signedIn()
-        && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if false;
+      // Score writes are disabled for students until a trusted server
+      // verifies answers against the private challenge key.
+      allow create, update, delete: if false;
     }
   }
 }
