@@ -30,6 +30,7 @@ const COLLECTIONS = {
   marathonItems: ['set','kind','title','description','url','testId','createdAt','createdBy'],
   challenges: ['date','type','title','subject','duration','weekId','opensAt','closesAt','questions','release','published','createdAt','createdBy']
 };
+const MANAGE_COLLECTIONS = Object.keys(COLLECTIONS).filter(name=>!['tests','challenges'].includes(name));
 const SUBJECT_CHAPTERS = {
   Physics: ['Basic Maths','Electrostatics','Heat & Thermodynamics','Current Electricity (DC Circuits)','Electromagnetism','Electromagnetic Induction','Alternating Current','Physics of Solids','Electronics','Atomic Spectra','Nuclear Physics','Modern Physics'],
   Chemistry: ['Basic Concepts','Atomic Structure','Chemical Bonding','States of Matter','Chemical Equilibrium','Acids, Bases and Salts','Electrochemistry','Chemical Kinetics','Organic Chemistry','Hydrocarbons','Biochemistry'],
@@ -44,8 +45,8 @@ Use website tools whenever the user asks about saved website records or asks you
 const TOOL_DECLARATIONS = [{functionDeclarations:[
   {name:'list_site_records',description:'Read recent records from a supported Irmatics website content collection.',parameters:{type:'OBJECT',properties:{collection:{type:'STRING',enum:Object.keys(COLLECTIONS)},limit:{type:'INTEGER',description:'1 to 15 records'}},required:['collection']}},
   {name:'get_performance_analytics',description:'Return privacy-preserving aggregate performance analytics only. Never return student names, emails, user IDs, individual answers or individual result records.',parameters:{type:'OBJECT',properties:{},required:[]}},
-  {name:'create_site_record',description:'Create a website content record immediately when the requested content is clear. New notices are saved as unpublished drafts unless explicitly published through an authorized workflow.',parameters:{type:'OBJECT',properties:{collection:{type:'STRING',enum:Object.keys(COLLECTIONS)},data:{type:'OBJECT',description:'Fields for the new record'}},required:['collection','data']}},
-  {name:'update_site_record',description:'Update selected fields on an existing website content record immediately when the target and changes are clear. Preserve all unrelated fields.',parameters:{type:'OBJECT',properties:{collection:{type:'STRING',enum:Object.keys(COLLECTIONS)},documentId:{type:'STRING'},data:{type:'OBJECT'}},required:['collection','documentId','data']}},
+  {name:'create_site_record',description:'Create a website content record immediately when the requested content is clear. New notices are saved as unpublished drafts unless explicitly published through an authorized workflow.',parameters:{type:'OBJECT',properties:{collection:{type:'STRING',enum:MANAGE_COLLECTIONS},data:{type:'OBJECT',description:'Fields for the new record'}},required:['collection','data']}},
+  {name:'update_site_record',description:'Update selected fields on an existing website content record immediately when the target and changes are clear. Preserve all unrelated fields.',parameters:{type:'OBJECT',properties:{collection:{type:'STRING',enum:MANAGE_COLLECTIONS},documentId:{type:'STRING'},data:{type:'OBJECT'}},required:['collection','documentId','data']}},
   {name:'create_daily_challenge',description:'Create a daily challenge or question of the day. Save the challenge and its private answer key together; publish only when the administrator explicitly asks to publish it.',parameters:{type:'OBJECT',properties:{data:{type:'OBJECT',description:'Challenge fields: date (YYYY-MM-DD), type (daily or qotd), title, optional subject, duration (1–60 minutes), questions [{question, options[4]}], answers [option index 0–3], optional explanations [text].'},publish:{type:'BOOLEAN',description:'True only when the administrator explicitly requested publication in the current message.'}},required:['data']}},
   {name:'create_secure_test',description:'Create a secure unpublished chapter test draft. Keep correct answers and explanations in the private testKeys collection, not in public question documents. Publishing is a separate tool and requires an explicit administrator instruction plus server-side validation.',parameters:{type:'OBJECT',properties:{data:{type:'OBJECT',description:'Test fields: subject, chapter, title, instructions, duration, release, questions [{question, options[4], topic, difficulty}], answers [option index 0-3], explanations [text].'}},required:['data']}},
   {name:'publish_secure_test',description:'Publish an existing secure unpublished test only when the administrator explicitly asks to publish it. Verify the private answer key exists and the public questions contain no answers or explanations before publishing.',parameters:{type:'OBJECT',properties:{documentId:{type:'STRING'}},required:['documentId']}},
@@ -265,8 +266,9 @@ function hasExplicitPublishIntent(message) {
     /\b(?:i|we)\s+(?:explicitly\s+)?authori[sz]e\b[\s\S]{0,300}\b(?:publish|release)\b/i.test(text)
     || /\b(?:i|we)\s+confirm\b[\s\S]{0,180}\b(?:permission|authori[sz]ation)\b[\s\S]{0,180}\b(?:publish|release)\b/i.test(text);
   return explicitAuthorization
+    || /\b(?:publish|release)\b/i.test(text)
+    || /\bmake\s+(?:it|this|the test|the challenge)\s+live\b/i.test(text)
     || /^(?:(?:please|kindly)\s+)?(?:publish|release)\b/i.test(text)
-    || /^(?:(?:please|kindly)\s+)?make\s+(?:it|this|the test)\s+live\b/i.test(text)
     || /^(?:can|could|would)\s+you\s+(?:(?:please|kindly)\s+)?(?:publish|release)\b/i.test(text)
     || /^(?:i want you to|go ahead and)\s+(?:publish|release)\b/i.test(text);
 }
