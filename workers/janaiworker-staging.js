@@ -50,7 +50,7 @@ const TOOL_DECLARATIONS = [{functionDeclarations:[
 
 function json(data,status=200,headers={}) { return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers}}); }
 function allowedSiteOrigins(env) {
-  return [...new Set(['https://ijmatics-staging.pages.dev', ...(env.SITE_ORIGINS||'').split(','), env.SITE_ORIGIN||''].map(value=>String(value).trim().replace(/\/+$/,'')).filter(Boolean))];
+  return [...new Set(['https://ijmatics-staging.pages.dev','https://6943ffdd.ijmatics-staging.pages.dev', ...(env.SITE_ORIGINS||'').split(','), env.SITE_ORIGIN||''].map(value=>String(value).trim().replace(/\/+$/,'')).filter(Boolean))];
 }
 function cors(origin,env) { const ok=!!origin&&allowedSiteOrigins(env).includes(origin); return {'Access-Control-Allow-Origin':ok?origin:'null','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Vary':'Origin'}; }
 function encodeValue(v) {
