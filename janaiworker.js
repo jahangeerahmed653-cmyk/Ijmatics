@@ -4,7 +4,7 @@
  * Required Worker variables:
  *   SITE_ORIGIN          Exact deployed site origin, e.g. https://irmatics.geminilaunch.org
  *   FIREBASE_WEB_API_KEY Firebase Web API key already present in the public Firebase config
- *   FIREBASE_PROJECT_ID  ijmatics (existing Firebase project; do not rename the Firebase project)
+ *   FIREBASE_PROJECT_ID  Explicit project ID for this environment; never default to production
  *   ADMIN_EMAIL          Verified administrator email
  *
  * Required Worker secret:
@@ -89,7 +89,8 @@ async function authenticateFirebaseIdToken(idToken,env) {
   return {uid:u.localId,email:u.email};
 }
 async function firestore(path,token,env,method='GET',body) {
-  const project=(env.FIREBASE_PROJECT_ID||'ijmatics').trim();
+  const project=String(env.FIREBASE_PROJECT_ID||'').trim();
+  if(!project) throw new Error('Backend setup incomplete: FIREBASE_PROJECT_ID is missing. Refusing to use a default Firebase project.');
   const url=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents/${path}`;
   const r=await fetch(url,{method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
   const data=await r.json().catch(()=>({}));
