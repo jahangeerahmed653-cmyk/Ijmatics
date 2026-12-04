@@ -35,5 +35,6 @@ This branch is a hosting preparation only. Creating a branch or pull request doe
 
 - Cloudflare Pages project: `ijmatics-staging`
 - Staging URL: https://ijmatics-staging.pages.dev
+- Git-trigger filter: all repository paths are included for deployments.
 - Production branch for this isolated Pages project: `cloudflare-pages-hosting-only`
 - This is a separate Pages project; the existing production website and production domain are unchanged.
