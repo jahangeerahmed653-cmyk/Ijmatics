@@ -14,12 +14,12 @@ function adminErrorText(error) {
   const advice = {
     'permission-denied': 'Access was denied. Check the signed-in administrator and deployed Firestore rules.',
     'unauthenticated': 'Your session expired. Sign in again.',
-    'unavailable': 'Firebase is unavailable. Check your connection and retry.',
+    'unavailable': 'The staging database API could not be reached. Check the staging Worker URL, CORS origin and network connection, then retry.',
     'failed-precondition': 'Firebase requires configuration. Check the database indexes and deployed rules.',
     'not-found': 'The requested Firebase database or document was not found.',
     'resource-exhausted': 'Firebase quota was reached. Retry after the quota resets.',
   };
-  return (advice[code.replace('firestore/', '')] || 'The operation failed. Retry and check Firebase configuration if it continues.') + ' (' + code + ')';
+  const detail = message && !/failed to fetch/i.test(message) ? ' Details: ' + message.slice(0, 240) : '';\n  return (advice[code.replace('firestore/', '')] || 'The staging database request failed. Check the signed-in session, D1 Worker and CORS configuration.') + detail + ' (' + code + ')';
 }
 function adminVerified() {
   return !!signedInUser && signedInUser.emailVerified === true &&
