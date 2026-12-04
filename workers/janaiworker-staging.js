@@ -549,6 +549,26 @@ async function callAssistantModel(contents,env,preferredProvider=null) {
   }
 }
 
+function parseTextFunctionCall(parts) {
+  // Some model responses serialize a declared tool call as plain JSON text
+  // instead of returning Gemini's structured functionCall part. Accept only
+  // an exact, valid call to a tool already declared above; normal text is untouched.
+  const declarations = new Set(TOOL_DECLARATIONS.flatMap(group => group.functionDeclarations || []).map(tool => tool.name));
+  for (const part of (Array.isArray(parts) ? parts : [])) {
+    if (typeof part?.text !== 'string') continue;
+    let source = part.text.trim();
+    if (source.startsWith('```')) source = source.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    if (!source.startsWith('{') || !source.endsWith('}')) continue;
+    let parsed;
+    try { parsed = JSON.parse(source); } catch { continue; }
+    const name = parsed?.name || parsed?.function?.name;
+    const args = parsed?.arguments ?? parsed?.args ?? parsed?.function?.arguments ?? parsed?.function?.args;
+    if (typeof name !== 'string' || !declarations.has(name) || !args || typeof args !== 'object' || Array.isArray(args)) continue;
+    return [{ functionCall: { name, args } }];
+  }
+  return null;
+}
+
 async function chat(body,token,identity,env) {
   if(!env.GEMINI_API_KEY&&!env.AI)throw new Error('No AI provider is configured for this staging assistant.');
   // Confirmed changes are executed directly from the pending action payload, not re-interpreted by the model.
@@ -574,7 +594,7 @@ async function chat(body,token,identity,env) {
   for(let turn=0;turn<4;turn++) {
     const modelResult=await callAssistantModel(contents,env,activeProvider);
     activeProvider=modelResult.provider;
-    const parts=modelResult.parts; const calls=parts.filter(p=>p.functionCall);
+    let parts=modelResult.parts; let calls=parts.filter(p=>p.functionCall);\n    if(!calls.length) { const parsedCall=parseTextFunctionCall(parts); if(parsedCall) { parts=parsedCall; calls=parts; } }
     if(!calls.length) {
       const reply=parts.filter(p=>p.text).map(p=>p.text).join('\n').trim()||'I could not form a response. Please try again.';
       return {reply,actions,pendingActions};
