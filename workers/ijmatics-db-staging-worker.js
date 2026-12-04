@@ -196,6 +196,23 @@ async function handle(request,env) {
     if(!identity.admin&&['tests','challenges'].includes(c.collection)) rows=rows.map(x=>({...x,data:{...x.data,questions:(x.data.questions||[]).map(q=>({question:q?.question||'',options:Array.isArray(q?.options)?q.options:[],topic:q?.topic||'',difficulty:q?.difficulty||''}))}}));
     return response({docs:rows.map(x=>({id:x.data.id,data:x.data,updatedAt:x.updatedAt}))},200,origin);
   }
+  if(op==='analytics') {
+    if(!identity.admin) throw new Error('Only administrators can view aggregate performance analytics.');
+    const rows=await env.DB.prepare("SELECT data_json FROM documents WHERE collection='results' ORDER BY updated_at DESC LIMIT 5000").all();
+    const records=(rows.results||[]).map(r=>{try{return JSON.parse(r.data_json)||{};}catch{return {};}}); 
+    const scored=records.filter(x=>Number.isFinite(Number(x.score))&&Number(x.total)>0);
+    const summarize=(items,keyFn)=>{
+      const map=new Map();
+      for(const row of items){
+        const key=String(keyFn(row)||'Unspecified');
+        const v=map.get(key)||{name:key,attempts:0,scoreSum:0,totalSum:0};
+        v.attempts++;v.scoreSum+=Number(row.score);v.totalSum+=Number(row.total);map.set(key,v);
+      }
+      return [...map.values()].map(v=>({name:v.name,attempts:v.attempts,averagePercent:v.totalSum?Math.round(v.scoreSum/v.totalSum*1000)/10:null,averageMarks:v.attempts?Math.round(v.scoreSum/v.attempts*10)/10:null})).sort((a,b)=>b.attempts-a.attempts).slice(0,20);
+    };
+    const scoreSum=scored.reduce((n,x)=>n+Number(x.score),0),totalSum=scored.reduce((n,x)=>n+Number(x.total),0);
+    return response({privacy:'Aggregate statistics only. No student identifiers or individual records are returned.',totalAttempts:records.length,scoredAttempts:scored.length,awaitingAnswerRelease:records.length-scored.length,overallAveragePercent:totalSum?Math.round(scoreSum/totalSum*1000)/10:null,bySubject:summarize(scored,x=>x.subject),byChapter:summarize(scored,x=>(x.subject||'')+' — '+(x.chapter||'Unspecified')),byTest:summarize(scored,x=>x.testTitle||x.testId||'Untitled test')},200,origin);
+  }
   if(op==='group') {
     const group=String(body.collection||'');
     if(!['results','challengeResults'].includes(group)) throw new Error('Unsupported collection group.');
