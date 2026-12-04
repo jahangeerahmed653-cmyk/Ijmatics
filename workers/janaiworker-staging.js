@@ -266,11 +266,12 @@ function hasExplicitPublishIntent(message) {
     /\b(?:i|we)\s+(?:explicitly\s+)?authori[sz]e\b[\s\S]{0,300}\b(?:publish|release)\b/i.test(text)
     || /\b(?:i|we)\s+confirm\b[\s\S]{0,180}\b(?:permission|authori[sz]ation)\b[\s\S]{0,180}\b(?:publish|release)\b/i.test(text);
   return explicitAuthorization
-    || /\b(?:publish|release)\b/i.test(text)
-    || /\bmake\s+(?:it|this|the test|the challenge)\s+live\b/i.test(text)
-    || /^(?:(?:please|kindly)\s+)?(?:publish|release)\b/i.test(text)
-    || /^(?:can|could|would)\s+you\s+(?:(?:please|kindly)\s+)?(?:publish|release)\b/i.test(text)
-    || /^(?:i want you to|go ahead and)\s+(?:publish|release)\b/i.test(text);
+    || /^(?:(?:please|kindly)\\s+)?(?:publish|release)\\b/i.test(text)
+    || /^(?:(?:please|kindly)\\s+)?make\\s+(?:it|this|the test|the challenge)\\s+live\\b/i.test(text)
+    || /\\b(?:and|then)\\s+(?:(?:please|kindly)\\s+)?(?:publish|release)\\s+(?:it|this|the test|the challenge|the notice|now)\\b/i.test(text)
+    || /\\bmake\\s+(?:it|this|the test|the challenge)\\s+live\\b/i.test(text)
+    || /^(?:can|could|would)\\s+you\\s+(?:(?:please|kindly)\\s+)?(?:publish|release)\\b/i.test(text)
+    || /^(?:i want you to|go ahead and)\\s+(?:publish|release)\\b/i.test(text);
 }
 async function publishSecureTest(documentId,token,identity,env) {
   const id=String(documentId||'');
