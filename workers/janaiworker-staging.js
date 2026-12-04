@@ -324,33 +324,11 @@ async function runPerformanceAnalytics(token,identity,env) {
   const r=await fetch('https://ijmatics-db-staging.jahangeerahmedu.workers.dev/',{
     method:'POST',
     headers:{'Origin':'https://ijmatics-staging.pages.dev','Authorization':'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify({op:'group',collection:'results'})
+    body:JSON.stringify({op:'analytics'})
   });
   const payload=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(payload.error||('Could not read aggregate result data ('+r.status+').'));
-  const rows=Array.isArray(payload.docs)?payload.docs.map(x=>x.data||{}):[];
-  const scored=rows.filter(x=>Number.isFinite(Number(x.score))&&Number(x.total)>0);
-  const aggregate=(items,keyFn)=> {
-    const map=new Map();
-    for(const row of items) {
-      const key=String(keyFn(row)||'Unspecified');
-      const item=map.get(key)||{name:key,attempts:0,score:0,total:0};
-      item.attempts++; item.score+=Number(row.score); item.total+=Number(row.total); map.set(key,item);
-    }
-    return [...map.values()].map(x=>({name:x.name,attempts:x.attempts,averagePercent:Math.round(x.score/x.total*1000)/10,averageMarks:Math.round(x.score/x.attempts*10)/10})).sort((a,b)=>b.attempts-a.attempts).slice(0,20);
-  };
-  const totalScore=scored.reduce((sum,x)=>sum+Number(x.score),0);
-  const totalPossible=scored.reduce((sum,x)=>sum+Number(x.total),0);
-  return {
-    privacy:'Aggregated statistics only; no student identifiers or individual result records are included.',
-    totalAttempts:rows.length,
-    scoredAttempts:scored.length,
-    awaitingAnswerRelease:rows.length-scored.length,
-    overallAveragePercent:totalPossible?Math.round(totalScore/totalPossible*1000)/10:null,
-    bySubject:aggregate(scored,x=>x.subject),
-    byChapter:aggregate(scored,x=>(x.subject||'')+' — '+(x.chapter||'Unspecified')),
-    byTest:aggregate(scored,x=>x.testTitle||x.testId||'Untitled test')
-  };
+  if(!r.ok)throw new Error(payload.error||('Aggregate analytics request failed with HTTP '+r.status+'.'));
+  return payload;
 }
 async function callGemini(contents,env) {
   const model=env.GEMINI_MODEL||MODEL_DEFAULT;
