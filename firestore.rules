@@ -63,8 +63,7 @@ service cloud.firestore {
         allow create: if owns(uid)
           && request.resource.data.keys().hasOnly([
             'testId', 'testTitle', 'subject', 'chapter', 'total',
-            'selected', 'score', 'percentage', 'createdAt',
-            'submittedAt', 'duration', 'answers', 'autoSubmitted'
+            'selected', 'score', 'createdAt', 'autoSubmitted'
           ])
           && request.resource.data.keys().hasAll([
             'testId', 'subject', 'chapter', 'total', 'createdAt'
@@ -91,11 +90,7 @@ service cloud.firestore {
           && (!('testTitle' in request.resource.data)
               || request.resource.data.testTitle is string)
           && (!('autoSubmitted' in request.resource.data)
-              || request.resource.data.autoSubmitted is bool)
-          && (!('percentage' in request.resource.data)
-              || (request.resource.data.percentage is number
-                  && request.resource.data.percentage >= 0
-                  && request.resource.data.percentage <= 100));
+              || request.resource.data.autoSubmitted is bool);
         allow update, delete: if false;
       }
 
