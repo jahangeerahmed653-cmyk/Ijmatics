@@ -4,11 +4,55 @@
   const AI_ENDPOINT = 'https://janaiworker-staging.jahangeerahmedu.workers.dev/chat';
   const ADMIN_EMAIL_AI = 'jahangeerahmedu@gmail.com';
   let history = [];
+  let memories = [];
+  let loadedUid = null;
   let pending = [];
   let busy = false;
   const isAdmin = () => typeof signedInUser !== 'undefined' && !!signedInUser &&
     signedInUser.emailVerified === true && String(signedInUser.email || '').toLowerCase() === ADMIN_EMAIL_AI;
   const el = id => document.getElementById(id);
+  const storageKey = kind => 'ijmatics.janai.'+kind+'.v1.'+String(signedInUser?.uid||'admin');
+  function readStored(kind, fallback) {
+    try { const value=JSON.parse(localStorage.getItem(storageKey(kind))||'null'); return value??fallback; }
+    catch { return fallback; }
+  }
+  function persistState() {
+    try {
+      localStorage.setItem(storageKey('history'),JSON.stringify(history.slice(-40)));
+      localStorage.setItem(storageKey('memories'),JSON.stringify(memories.slice(-30)));
+    } catch(e) { status('Chat memory could not be saved in this browser.',true); }
+  }
+  function restoreConversation() {
+    const uid=String(signedInUser?.uid||'');
+    if(!uid||loadedUid===uid)return;
+    loadedUid=uid;
+    history=readStored('history',[]);
+    memories=readStored('memories',[]);
+    if(!Array.isArray(history))history=[];
+    if(!Array.isArray(memories))memories=[];
+    const host=el('ij-ai-messages');
+    if(host)host.replaceChildren();
+    if(history.length) history.forEach(item=>{if(item&&['user','model'].includes(item.role)&&typeof item.text==='string')addMessage(item.role,item.text);});
+    else addMessage('model','Hello. I can help with Ijmatics and remember useful details when you explicitly ask me to save them. Changes are not saved until you confirm.');
+  }
+  function isMemorySaveRequest(message) {
+    return /\\b(remember|save|store|keep in mind|don.t forget)\\b/i.test(message) &&
+      /\\b(this|that|it|for later|memory|in mind|previous message|what i said|earlier)\\b/i.test(message);
+  }
+  function saveRequestedMemory(message) {
+    let target=message.replace(/^\\s*(please\\s+)?(remember|save|store|keep(?:\\s+in\\s+mind)?|don.t\\s+forget)\\s*(this|that|it)?\\s*[:,-]?\\s*/i,'').trim();
+    if(!target || /^(this|that|it|for later|in memory|in mind|what i said earlier)$/i.test(target) || /^(what i said|the previous message|my last message)/i.test(target)) {
+      target=[...history].reverse().find(item=>item.role==='user'&&item.text!==message)?.text||'';
+    }
+    if(!target)return {ok:false,reply:'What detail should I save? Send it in a message, then say “Remember this.”'};
+    if(/\\b(password|passcode|api[ -]?key|access token|secret key|private key|recovery code)\\b/i.test(target))
+      return {ok:false,reply:'I can’t store passwords, access keys, tokens, or other login secrets. I can remember non-sensitive project details and preferences.'};
+    target=target.slice(0,1200);
+    if(!memories.some(item=>item.text===target)) memories.push({text:target,savedAt:new Date().toISOString()});
+    memories=memories.slice(-30);
+    persistState();
+    return {ok:true,reply:'Saved to JanAI memory in this browser. I’ll use it as context in future chats here.'};
+  }
   function addMessage(role, text) {
     const host = el('ij-ai-messages'); if (!host) return;
     const item = document.createElement('div');
@@ -39,11 +83,20 @@
   async function send() {
     if(busy||!isAdmin())return;
     const input=el('ij-ai-input'); const message=input?.value.trim(); if(!message)return;
-    input.value=''; addMessage('user',message); history.push({role:'user',text:message});
+    input.value=''; addMessage('user',message); history.push({role:'user',text:message}); persistState();
+    if(isMemorySaveRequest(message)) {
+      const saved=saveRequestedMemory(message);
+      addMessage('model',saved.reply); history.push({role:'model',text:saved.reply}); persistState();
+      status(saved.ok?'Memory saved.':'Ready.'); return;
+    }
+    if(/\\b(what do you remember|show (my )?(saved )?memories|list (my )?memories)\\b/i.test(message)) {
+      const reply=memories.length?'Here are the details saved in this browser:\\n'+memories.map((item,index)=>(index+1)+'. '+item.text).join('\\n'):'I don’t have any saved JanAI memories in this browser yet.';
+      addMessage('model',reply); history.push({role:'model',text:reply}); persistState(); status('Ready.'); return;
+    }
     busy=true; const button=el('ij-ai-send'); if(button)button.disabled=true; status('Thinking…');
     try {
-      const data=await request({message,history:history.slice(-10)});
-      const reply=String(data.reply||'No response returned.'); addMessage('model',reply); history.push({role:'model',text:reply});
+      const data=await request({message,history:history.slice(0,-1).slice(-10),memories:memories.slice(-20).map(item=>item.text)});
+      const reply=String(data.reply||'No response returned.'); addMessage('model',reply); history.push({role:'model',text:reply}); persistState();
       if(Array.isArray(data.actions)&&data.actions.length) addMessage('model',data.actions.join('\n'));
       renderPending(data.pendingActions); status(data.pendingActions?.length?'Waiting for your confirmation.':'Ready.');
     } catch(e) { addMessage('model','Error: '+(e.message||'Unable to contact AI service.')); status('Request failed.',true); }
@@ -69,9 +122,9 @@
       dashboard.appendChild(card);
       el('ij-ai-send').addEventListener('click',send);
       el('ij-ai-input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
-      addMessage('model','Hello. I can help review and manage supported Irmatics website content. Changes are not saved until you press Confirm Save.');
     }
     card.style.display='';
+    restoreConversation();
   }
   const priorShow=window.showPage;
   if(typeof priorShow==='function'&&!priorShow.__ijAdminAIWrapped){
