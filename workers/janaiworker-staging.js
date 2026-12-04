@@ -594,7 +594,8 @@ async function chat(body,token,identity,env) {
   for(let turn=0;turn<4;turn++) {
     const modelResult=await callAssistantModel(contents,env,activeProvider);
     activeProvider=modelResult.provider;
-    let parts=modelResult.parts; let calls=parts.filter(p=>p.functionCall);\n    if(!calls.length) { const parsedCall=parseTextFunctionCall(parts); if(parsedCall) { parts=parsedCall; calls=parts; } }
+    let parts=modelResult.parts; let calls=parts.filter(p=>p.functionCall);
+    if(!calls.length) { const parsedCall=parseTextFunctionCall(parts); if(parsedCall) { parts=parsedCall; calls=parts; } }
     if(!calls.length) {
       const reply=parts.filter(p=>p.text).map(p=>p.text).join('\n').trim()||'I could not form a response. Please try again.';
       return {reply,actions,pendingActions};
