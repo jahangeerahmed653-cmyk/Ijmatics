@@ -80,6 +80,17 @@ async function call(body) {
 }
 test.afterEach(()=>{globalThis.fetch=originalFetch;});
 
+test("refuses Firestore access when the Firebase project ID is missing", async()=>{
+  const h=harness([
+    [{functionCall:{name:"list_site_records",args:{collection:"notices",limit:5}}}],
+    [{text:"The Firebase project is not configured."}]
+  ]);
+  const isolatedEnv={...env}; delete isolatedEnv.FIREBASE_PROJECT_ID;
+  const result=await worker.fetch(request({message:"Show notices",history:[]}),isolatedEnv);
+  assert.equal(result.status,200);
+  assert.equal(h.calls.some(x=>x.url.includes("firestore.googleapis.com")),false);
+});
+
 test("secure test writes questions publicly and answer keys privately", async()=>{
   const h=harness([
     [{functionCall:{name:"create_secure_test",args:{data:{
