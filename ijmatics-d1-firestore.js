@@ -41,7 +41,7 @@ class Query{
 class CollectionReference extends Query{
  constructor(client,path){super(client,path,false);this.path=path;}
  doc(docId){return new DocumentReference(this.client,this.path+'/'+(docId||id()));}
- async add(data){const ref=this.doc();await ref.set(data);return ref;}
+ async add(data){const ref=this.doc();await this.client.call({op:'create',path:ref.path,data:clone(data||{})});return ref;}
 }
 class D1Client{
  constructor(auth){this.auth=auth;}
