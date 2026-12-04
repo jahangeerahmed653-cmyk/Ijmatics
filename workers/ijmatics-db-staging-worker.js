@@ -99,6 +99,7 @@ function validateStudentWrite(identity,path,data,mode,existing) {
   }
   if(p[0]==='discussions'&&p.length===4&&p[2]==='replies') {
     if(mode==='create'&&data.authorUid===identity.uid) return;
+    if((mode==='patch'||mode==='put'||mode==='delete')&&existing&&existing.authorUid===identity.uid&&(!data.authorUid||data.authorUid===identity.uid)) return;
   }
   if(p[0]==='reports'&&p.length===2&&mode==='create'&&data.reporterUid===identity.uid) return;
   throw new Error('You do not have permission to perform this operation.');
