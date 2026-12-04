@@ -37,8 +37,7 @@
     else addMessage('model','Hello. I can help with Ijmatics and remember useful details when you explicitly ask me to save them. Changes are not saved until you confirm.');
   }
   function isMemorySaveRequest(message) {
-    return /\b(remember|save|store|keep in mind|don.t forget)\b/i.test(message) &&
-      /\b(this|that|it|for later|memory|in mind|previous message|what i said|earlier)\b/i.test(message);
+    return /^\s*(please\s+)?(remember|save|store|keep in mind|don.t forget)\b/i.test(message);
   }
   function saveRequestedMemory(message) {
     let target=message.replace(/^\s*(please\s+)?(remember|save|store|keep(?:\s+in\s+mind)?|don.t\s+forget)\s*(this|that|it)?\s*[:,-]?\s*/i,'').trim();
