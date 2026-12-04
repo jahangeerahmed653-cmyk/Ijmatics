@@ -190,6 +190,7 @@ async function handle(request,env) {
     let rows=await fetchCollection(env,c.path,body.limit);
     if(!identity.admin&&c.collection==='tests') rows=rows.filter(x=>x.data.published===true);
     if(!identity.admin&&c.collection==='challenges') rows=rows.filter(x=>x.data.published===true);
+    if(!identity.admin&&['tests','challenges'].includes(c.collection)) rows=rows.map(x=>({...x,data:{...x.data,questions:(x.data.questions||[]).map(q=>({question:q?.question||'',options:Array.isArray(q?.options)?q.options:[],topic:q?.topic||'',difficulty:q?.difficulty||''}))}}));
     return response({docs:rows.map(x=>({id:x.data.id,data:x.data,updatedAt:x.updatedAt}))},200,origin);
   }
   if(op==='group') {
