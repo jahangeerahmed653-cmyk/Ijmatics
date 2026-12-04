@@ -47,6 +47,7 @@ jobs:
           grep -q "name:'delete_site_record'" janaiworker.js
           grep -q 'hasExplicitDeleteIntent(body.message)' janaiworker.js
           grep -q 'DELETE_COLLECTIONS.has(collection)' janaiworker.js
+          grep -q 'Refusing to use a default Firebase project' janaiworker.js
           grep -q 'name = "janaiworker-staging"' wrangler.janai.toml
           grep -q 'main = "janaiworker.js"' wrangler.janai.toml
           grep -q 'binding = "AI"' wrangler.janai.toml
