@@ -237,6 +237,12 @@ login = async function () {
   button.onclick = async function () {
     if (!requireAdmin()) return;
 
+    // Staging must never trigger the production email-delivery Worker.
+    if (firebase?.app?.()?.options?.projectId === 'irmatics-staging') {
+      status.textContent = 'Email sending is disabled on staging until a separate staging email Worker is configured.';
+      return;
+    }
+
     if (
       !signedInUser ||
       signedInUser.emailVerified !== true ||
