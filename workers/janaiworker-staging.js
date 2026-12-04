@@ -565,7 +565,8 @@ async function chat(body,token,identity,env) {
     for(const part of calls) {
       const name=part.functionCall.name,args=part.functionCall.args||{}; let result;
       try {
-        if(name==='list_site_records') result=await runReadTool(args,token,env);\n        else if(name==='get_performance_analytics') result=await runPerformanceAnalytics(token,identity,env);
+        if(name==='list_site_records') result=await runReadTool(args,token,env);
+        else if(name==='get_performance_analytics') result=await runPerformanceAnalytics(token,identity,env);
         else if(name==='publish_secure_test') {
           if(!hasExplicitPublishIntent(body.message)) throw new Error('Publishing requires a clear, positive instruction in this message.');
           result=await publishSecureTest(args.documentId,token,identity,env);
