@@ -26,15 +26,18 @@ In Firebase Console, open the staging project `irmatics-staging`, open Project s
 Also verify these origins and endpoints before enabling features on the new host:
 
 - Add the new Pages hostname to Firebase Authentication → Settings → Authorized domains.
-- Set the Jan AI staging Worker `SITE_ORIGIN` to the exact new Pages origin (scheme and hostname, no trailing slash), then verify the Worker CORS response.
-- The email test/campaign integration currently targets the existing email Worker. Keep student campaigns disabled on the new staging site until a separate staging email Worker is configured and tested. Do not point staging tests at production email delivery.
+- Set the Jan AI staging Worker `SITE_ORIGINS` to a comma-separated allowlist containing the existing staging origin and the exact new Pages origin (scheme and hostname, no trailing slash), then verify the Worker CORS response. The updated `janaiworker.js` accepts `SITE_ORIGINS` and retains `SITE_ORIGIN` as a backward-compatible single-origin fallback.
+- The email test/campaign integration still references the existing email Worker. The single-test-email control is now explicitly blocked when the site is connected to `irmatics-staging`. Keep student campaigns disabled until a separate staging email Worker is configured and tested. Do not point staging tests at production email delivery.
 - Confirm Firestore rules in the staging Firebase project before testing admin actions.
 
 ## Current rebuild changes
 
 - Added the missing PWA `manifest.json` and a local SVG app icon.
 - Removed four duplicate inline service-worker registrations; the existing `pwa-register.js` is the single registration point.
-- Updated the service worker so a missing manifest no longer breaks its install and it has a network-first/offline-shell fallback.
+- Updated the service worker so the manifest is present, the offline shell has a network-first fallback, and duplicate registration is removed.
+- Switched the rebuild branch's Firebase web configuration to the isolated `irmatics-staging` project; production Firebase remains unchanged.
+- Blocked the email test control on staging to prevent accidental calls to the production email Worker.
+- Updated the Jan AI Worker source to support a strict comma-separated `SITE_ORIGINS` allowlist while retaining the legacy `SITE_ORIGIN` setting.
 - Preserved the existing Ijmatics page and its linked feature scripts as the starting point.
 
 ## Important
