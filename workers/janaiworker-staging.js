@@ -184,13 +184,16 @@ async function createSecureChallenge(data,publish,token,identity,env) {
   const challenge={date,type,title,subject:String(data.subject||'').trim(),duration,weekId,opensAt:{__timestamp:open.toISOString()},closesAt:{__timestamp:close.toISOString()},questions:cleanQuestions,release:'immediate',published:publish===true,createdAt,createdBy:identity.email};
   const key={answers:answers.map(Number),explanations:cleanExplanations,updatedAt:createdAt};
   if(JSON.stringify({challenge,key}).length>100000)throw new Error('This challenge is too large to save.');
-  let oldKey=null;
+  let oldKey=null,oldChallenge=null;
   try{oldKey=await firestore('challengeKeys/'+encodeURIComponent(id),token,env,'GET');}catch(e){if(!/NOT_FOUND|not found|does not exist|404/i.test(String(e.message||e)))throw e;}
+  try{oldChallenge=await firestore('challenges/'+encodeURIComponent(id),token,env,'GET');}catch(e){if(!/NOT_FOUND|not found|does not exist|404/i.test(String(e.message||e)))throw e;}
   const keyFields={};for(const [k,v] of Object.entries(key))keyFields[k]=encodeValue(v);
-  await firestore('challengeKeys/'+encodeURIComponent(id),token,env,'PATCH',{fields:keyFields});
+  if(oldKey) await firestore('challengeKeys/'+encodeURIComponent(id),token,env,'PATCH',{fields:keyFields});
+  else await firestore('challengeKeys?documentId='+encodeURIComponent(id),token,env,'POST',{fields:keyFields});
   try {
     const fields={};for(const [k,v] of Object.entries(challenge))fields[k]=encodeValue(v);
-    await firestore('challenges/'+encodeURIComponent(id),token,env,'PATCH',{fields});
+    if(oldChallenge) await firestore('challenges/'+encodeURIComponent(id),token,env,'PATCH',{fields});
+    else await firestore('challenges?documentId='+encodeURIComponent(id),token,env,'POST',{fields});
   } catch(e) {
     try { if(oldKey) await firestore('challengeKeys/'+encodeURIComponent(id),token,env,'PATCH',{fields:oldKey.fields}); else await firestore('challengeKeys/'+encodeURIComponent(id),token,env,'DELETE'); } catch(_) {}
     throw new Error('The challenge was not saved because its public record failed: '+e.message);
@@ -319,7 +322,7 @@ async function executeApprovedAction(action,token,identity,env,nonce) {
       if(!/NOT_FOUND|not found|does not exist|404/i.test(String(e.message||e))) throw e;
     }
     const fields={}; for(const [k,v] of Object.entries(clean)) fields[k]=encodeValue(v);
-    const saved=await firestore('notices/'+id,token,env,'PATCH',{fields});
+    const saved=await firestore('notices?documentId='+encodeURIComponent(id),token,env,'POST',{fields});
     return {created:true,collection:'notices',record:decodeDoc(saved)};
   }
   if(action.name==='update_site_record'&&args.collection==='notices') {
