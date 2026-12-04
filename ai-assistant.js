@@ -1,8 +1,8 @@
 /* Irmatics Jan AI — Gemini-backed, verified-admin only. */
 (function(){
   'use strict';
-  const AI_ENDPOINT = 'https://janaiworker.jahangeerahmedu.workers.dev/chat';
-  const ADMIN_EMAIL_AI = 'jahangeerahmedu@gmail.com';
+  const AI_ENDPOINT = 'https://janaiworker-staging.jahangeerahmedu.workers.dev/chat';
+const ADMIN_EMAIL_AI = 'jahangeerahmedu@gmail.com';
   let history = [];
   let pending = [];
   let busy = false;
