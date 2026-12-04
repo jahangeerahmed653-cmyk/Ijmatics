@@ -83,8 +83,9 @@ function validateStudentWrite(identity,path,data,mode,existing) {
   if(p[0]==='users'&&p[1]===identity.uid&&p.length===4&&p[2]==='results') {
     if(mode!=='create'&&mode!=='put') throw new Error('Student results cannot be edited or deleted.');
     if(Object.keys(data||{}).some(k=>!RESULT_FIELDS.has(k))) throw new Error('Unsupported result field.');
-    if(!Number.isFinite(Number(data.total))||Number(data.total)<1||Number(data.total)>500) throw new Error('Invalid result total.');
-    if(!Number.isFinite(Number(data.score))||Number(data.score)<0||Number(data.score)>Number(data.total)) throw new Error('Invalid result score.');
+    if(typeof data.testId!=='string'||!data.testId) throw new Error('Missing test ID.');
+    if(!Array.isArray(data.selected)||data.selected.length<1||data.selected.length>500) throw new Error('Invalid submitted answers.');
+    if(data.selected.some(x=>!Number.isInteger(Number(x))||Number(x)<-1||Number(x)>3)) throw new Error('One or more submitted answers are invalid.');
     return;
   }
   if(p[0]==='users'&&p[1]===identity.uid&&p.length===4&&p[2]==='challengeResults') {
@@ -128,6 +129,23 @@ async function checkAccess(env,identity,path,mode,data) {
   const current=await fetchDoc(env,path);
   const existing=current?JSON.parse(current.data_json):null;
   validateStudentWrite(identity,path,data,mode,existing);
+}
+async function prepareStudentResult(env,identity,path,data) {
+  const p=path.split('/');
+  if(p[0]!=='users'||p[1]!==identity.uid||p[2]!=='results') return data;
+  const testId=String(data.testId||p[3]||'');
+  const testRow=await fetchDoc(env,'tests/'+testId);
+  const keyRow=await fetchDoc(env,'testKeys/'+testId);
+  if(!testRow||!keyRow) throw new Error('This test has no secure answer key. The result cannot be accepted.');
+  const test=JSON.parse(testRow.data_json);
+  const key=JSON.parse(keyRow.data_json);
+  if(test.secured!==true||test.published!==true) throw new Error('Only published secure tests can accept student attempts.');
+  const questions=Array.isArray(test.questions)?test.questions:[];
+  const answers=Array.isArray(key.answers)?key.answers:[];
+  if(!questions.length||answers.length!==questions.length||data.selected.length!==questions.length) throw new Error('Submitted answers do not match this test.');
+  let score=0;
+  data.selected.forEach((choice,i)=>{if(Number(choice)===Number(answers[i]))score++;});
+  return {...data,testId,score,total:questions.length,percentage:Math.round(score/questions.length*1000)/10};
 }
 async function saveDoc(env,path,data,mode) {
   const c=cleanPath(path);
@@ -207,7 +225,9 @@ async function handle(request,env) {
     const mode=op;
     await checkAccess(env,identity,path,mode,body.data||{});
     if(mode==='delete') { await env.DB.prepare('DELETE FROM documents WHERE path=?').bind(path).run(); return response({ok:true},200,origin); }
-    const doc=await saveDoc(env,path,body.data||{},mode);
+    let data=body.data||{};
+    if(!identity.admin) data=await prepareStudentResult(env,identity,path,data);
+    const doc=await saveDoc(env,path,data,mode);
     return response({ok:true,doc},200,origin);
   }
   throw new Error('Unsupported operation.');
