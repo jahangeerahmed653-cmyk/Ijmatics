@@ -146,7 +146,9 @@ async function prepareStudentResult(env,identity,path,data) {
   if(!questions.length||answers.length!==questions.length||data.selected.length!==questions.length) throw new Error('Submitted answers do not match this test.');
   let score=0;
   data.selected.forEach((choice,i)=>{if(Number(choice)===Number(answers[i]))score++;});
-  return {...data,testId,score,total:questions.length,percentage:Math.round(score/questions.length*1000)/10};
+  const {score:clientScore,total:clientTotal,percentage:clientPercentage,...safeData}=data;
+  const reveal=test.release!=='manual'||test.answersReleased===true;
+  return {...safeData,testId,total:questions.length,...(reveal?{score,percentage:Math.round(score/questions.length*1000)/10}:{})};
 }
 async function saveDoc(env,path,data,mode,expectedUpdatedAt=null) {
   const c=cleanPath(path);
