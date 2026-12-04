@@ -153,8 +153,7 @@ async function saveDoc(env,path,data,mode,expectedUpdatedAt=null) {
   const existing=await fetchDoc(env,path);
   if(expectedUpdatedAt&&existing?.updated_at!==expectedUpdatedAt) throw new Error('This record changed after the review was prepared. Please reload it and prepare the change again.');
   let value=data||{};
-  if(mode==='patch') {
-    if(!existing) throw new Error('Record not found.');
+  if(mode==='patch'&&existing) {
     value={...JSON.parse(existing.data_json),...value};
   }
   if(mode==='create'&&existing) throw new Error('Record already exists.');
