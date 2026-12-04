@@ -19,7 +19,8 @@ function adminErrorText(error) {
     'not-found': 'The requested staging database record was not found.',
     'resource-exhausted': 'Firebase quota was reached. Retry after the quota resets.',
   };
-  const detail = message && !/failed to fetch/i.test(message) ? ' Details: ' + message.slice(0, 240) : '';\n  return (advice[code.replace('firestore/', '')] || 'The staging database request failed. Check the signed-in session, D1 Worker and CORS configuration.') + detail + ' (' + code + ')';
+  const detail = message && !/failed to fetch/i.test(message) ? ' Details: ' + message.slice(0, 240) : '';
+  return (advice[code.replace('firestore/', '')] || 'The staging database request failed. Check the signed-in session, D1 Worker and CORS configuration.') + detail + ' (' + code + ')';
 }
 function adminVerified() {
   return !!signedInUser && signedInUser.emailVerified === true &&
