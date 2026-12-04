@@ -62,7 +62,7 @@ async function authorizeRead(env,identity,path,doc) {
   if(identity.admin) return true;
   const p=path.split('/');
   const top=p[0];
-  if(top==='users') return isOwnUserPath(p,identity.uid);
+  if(top==='users') return isOwnUserPath(p,identity.uid) && (p.length===2 || (p.length===4 && ['results','challengeResults'].includes(p[2])));
   if(top==='tests') return !!doc&&doc.published===true;
   if(top==='challenges') return !!doc&&doc.published===true;
   if(top==='testKeys') return await isReleased(env,identity.uid,p[1],'test');
@@ -116,9 +116,13 @@ async function checkAccess(env,identity,path,mode,data) {
       if(c.parts[0]!=='users'||c.parts[1]!==identity.uid) throw new Error('You may read only your own results.');
       return;
     }
-    if(c.parts[0]==='users'&&c.parts[1]!==identity.uid) throw new Error('You may read only your own profile.');
+    if(c.parts[0]==='users') {
+      if(c.parts[1]!==identity.uid || c.parts.length!==3 || !['results','challengeResults'].includes(c.collection)) throw new Error('You may read only your own profile and results.');
+      return;
+    }
     if(c.collection==='testKeys'||c.collection==='challengeKeys') throw new Error('Private answer keys are not available as a collection.');
-    if(!PUBLIC_COLLECTIONS.has(c.collection)&&!['tests','challenges','discussions'].includes(c.collection)) throw new Error('You do not have permission to list this collection.');
+    if(c.parts[0]==='discussions') return;
+    if(!PUBLIC_COLLECTIONS.has(c.collection)&&!['tests','challenges'].includes(c.collection)) throw new Error('You do not have permission to list this collection.');
     return;
   }
   const current=await fetchDoc(env,path);
