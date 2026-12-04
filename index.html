@@ -746,7 +746,7 @@ async function s1SaveTest(publish){
   delete s1.keyCache[ref.id];
   toast(publish?'MCQ test published.':'Draft saved.');
   s1ResetForm();s1LoadAdminTests();
- }catch(e){console.error(e);toast('Could not save test. Check Firestore rules.')}
+ }catch(e){console.error(e);toast(adminErrorText(e))}
 }
 adminPublishTest=function(){return s1SaveTest(true)};
 function s1ResetForm(){
