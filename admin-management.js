@@ -7,14 +7,20 @@ const ADMIN_MANAGEMENT_OPTIONS = [
 ];
 function adminErrorText(error) {
   const code = String(error?.code || 'unknown').replace(/[^a-zA-Z0-9/_-]/g, '');
+  const message = String(error?.message || '');
+  if (/database\s+\(default\)\s+does not exist|database.*(?:does not exist|not configured)/i.test(message)) {
+    return 'The staging Firestore database is missing: the (default) database does not exist. Database-dependent actions cannot complete until the database is configured. (' + code + ')';
+  }
   const advice = {
-    'permission-denied': 'Access was denied. Check the signed-in administrator and deployed Firestore rules.',
+    'permission-denied': 'Access was denied. Check the verified administrator account and the staging D1 Worker ADMIN_EMAIL setting.',
     'unauthenticated': 'Your session expired. Sign in again.',
-    'unavailable': 'Firebase is unavailable. Check your connection and retry.',
-    'failed-precondition': 'Firebase requires configuration. Check the database indexes and deployed rules.',
+    'unavailable': 'The staging database API could not be reached. Check the staging Worker URL, CORS origin and network connection, then retry.',
+    'failed-precondition': 'The staging database rejected this request. Check the D1 record state and request details.',
+    'not-found': 'The requested staging database record was not found.',
     'resource-exhausted': 'Firebase quota was reached. Retry after the quota resets.',
   };
-  return (advice[code.replace('firestore/', '')] || 'The operation failed. Retry and check Firebase configuration if it continues.') + ' (' + code + ')';
+  const detail = message && !/failed to fetch/i.test(message) ? ' Details: ' + message.slice(0, 240) : '';
+  return (advice[code.replace('firestore/', '')] || 'The staging database request failed. Check the signed-in session, D1 Worker and CORS configuration.') + detail + ' (' + code + ')';
 }
 function adminVerified() {
   return !!signedInUser && signedInUser.emailVerified === true &&
@@ -236,6 +242,12 @@ login = async function () {
 
   button.onclick = async function () {
     if (!requireAdmin()) return;
+
+    // Staging must never trigger the production email-delivery Worker.
+    if (firebase?.app?.()?.options?.projectId === 'irmatics-staging') {
+      status.textContent = 'Email sending is disabled on staging until a separate staging email Worker is configured.';
+      return;
+    }
 
     if (
       !signedInUser ||

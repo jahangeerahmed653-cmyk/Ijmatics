@@ -293,7 +293,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
 <section id="page-admin-dashboard" class="content page">
   <h1 class="title">Admin Dashboard</h1>
   <p class="subtitle">Manage Ijmatics announcements and learning resources.</p>
-  <div class="notice">Admin access is assigned to the verified Firebase account <b>jahangeerahmedu@gmail.com</b>. Firestore security rules must also be published for write access.</div>
+  <div class="notice">Admin access is assigned to the verified Firebase account <b>jahangeerahmedu@gmail.com</b>. Staging writes are checked by the D1 API using the verified Firebase administrator account.</div>
   <div class="card"><h3 style="font-size:15px;margin-bottom:14px">Publish a notice</h3>
     <div class="form-group"><label>Notice title</label><input id="admin-notice-title" class="field" placeholder="e.g. Weekly test announcement"></div>
     <div class="form-group"><label>Notice details</label><textarea id="admin-notice-body" class="field" rows="3" placeholder="Write the announcement"></textarea></div>
@@ -346,20 +346,20 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="/ijmatics-d1-firestore.js"></script>
 <script>
 const firebaseConfig = {
-  apiKey: "AIzaSyCaZmMIcL-Yqvf--aVfcnaaBS4mrgYTxmk",
-  authDomain: "ijmatics.firebaseapp.com",
-  projectId: "ijmatics",
-  storageBucket: "ijmatics.firebasestorage.app",
-  messagingSenderId: "148081300033",
-  appId: "1:148081300033:web:50e84b010b0ff7dca76cc0",
-  measurementId: "G-03QSE6CR0P"
+  apiKey: "AIzaSyCJa_BJ1aK9H82Hv1kjhGYCI3v-dFPuSoE",
+  authDomain: "irmatics-staging.firebaseapp.com",
+  projectId: "irmatics-staging",
+  storageBucket: "irmatics-staging.firebasestorage.app",
+  messagingSenderId: "636562701804",
+  appId: "1:636562701804:web:558342481d881068a014c9",
+  measurementId: "G-ND7J4KCGXY"
 };
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
-const db = firebase.firestore();
+const db = window.ijmFirestore(auth);
 const ADMIN_EMAIL = 'jahangeerahmedu@gmail.com';
 let signedInUser = null;
 const subjectData={
@@ -433,16 +433,48 @@ async function loadChapterContent(index,chapter){
   const testDocs=ts.docs.map(d=>({id:d.id,...d.data()})).filter(x=>String(x.chapter||'').trim()===String(chapter).trim()&&x.published===true);
   tests.innerHTML=testDocs.length?testDocs.map(t=>'<div class="card"><b>'+escapeHtml(t.title||'Chapter test')+'</b><p class="subtitle">'+((t.questions||[]).length)+' MCQs · '+Number(t.duration||20)+' minutes</p><button class="btn" onclick="startPublishedTest(&quot;'+t.id+'&quot;,'+index+')">Start Test</button></div>').join(''):'<p class="empty">No tests published for this chapter yet.</p>';
   await loadChapterAttempts(index);
- }catch(e){console.error(e);mats.innerHTML='<p class="empty">Could not load chapter content. Check Firestore read rules.</p>';tests.innerHTML='<p class="empty">Could not load tests.</p>'}
+ }catch(e){console.error(e);mats.innerHTML='<p class="empty">Could not load chapter content. Check staging D1 access.</p>';tests.innerHTML='<p class="empty">Could not load tests.</p>'}
 }
 async function loadChapterAttempts(index){const host=document.getElementById('attempts-'+index);if(!host||!signedInUser)return;try{const snap=await db.collection('users').doc(signedInUser.uid).collection('results').orderBy('createdAt','desc').limit(10).get();const rows=snap.docs.map(d=>d.data()).filter(x=>x.subject===currentSubject&&x.chapter===subjectData[currentSubject][index][0]);host.innerHTML=rows.length?'<h4 style="font-size:13px">Your results</h4>'+rows.map(x=>'<div class="topic-row">'+escapeHtml(x.testTitle||'Chapter test')+' — '+Number(x.score||0)+'/'+Number(x.total||0)+'</div>').join(''):'<small>Your chapter test results will appear here.</small>'}catch(e){console.warn(e)}}
 let activePublishedTest=null,activeTestTimer=null,activeTestDeadline=0;
-async function startPublishedTest(testId,index){try{const doc=await db.collection('tests').doc(testId).get();if(!doc.exists||!doc.data().published){toast('This test is not available.');return}activePublishedTest={id:doc.id,...doc.data(),index};renderPublishedTest()}catch(e){toast('Could not open test. Check Firestore rules.')}}
+async function startPublishedTest(testId,index){try{const doc=await db.collection('tests').doc(testId).get();if(!doc.exists||!doc.data().published){toast('This test is not available.');return}activePublishedTest={id:doc.id,...doc.data(),index};renderPublishedTest()}catch(e){toast('Could not open test. Check staging D1 access.')}}
 function renderPublishedTest(){const t=activePublishedTest;if(!t)return;const host=document.getElementById('tests-'+t.index);const qs=t.questions||[];if(!qs.length){toast('This test has no questions.');return}activeTestDeadline=Date.now()+Math.max(1,Number(t.duration)||20)*60000;host.innerHTML='<div class="card" id="active-published-test"><div class="timer-box">Time remaining: <b id="published-test-timer"></b></div><h3>'+escapeHtml(t.title||'Chapter Test')+'</h3><form id="published-test-form">'+qs.map((q,i)=>'<div class="quiz-question"><p><b>'+(i+1)+'. '+escapeHtml(q.question||'')+'</b></p>'+q.options.map((o,j)=>'<label style="display:block"><input type="radio" name="published-q-'+i+'" value="'+j+'"> '+String.fromCharCode(65+j)+'. '+escapeHtml(o)+'</label>').join('')+'</div>').join('')+'</form><button class="btn" onclick="submitPublishedTest(false)">Submit Test</button></div>';if(activeTestTimer)clearInterval(activeTestTimer);activeTestTimer=setInterval(()=>{const left=Math.max(0,activeTestDeadline-Date.now()),el=document.getElementById('published-test-timer');if(el)el.textContent=Math.floor(left/60000)+':'+String(Math.floor(left%60000/1000)).padStart(2,'0');if(left<=0)submitPublishedTest(true)},500);}
-async function submitPublishedTest(auto){if(!activePublishedTest)return;clearInterval(activeTestTimer);const t=activePublishedTest,form=document.getElementById('published-test-form');if(!form)return;let score=0;const qs=t.questions||[];qs.forEach((q,i)=>{const a=form.querySelector('input[name="published-q-'+i+'"]:checked');if(a&&Number(a.value)===Number(q.answer))score++});try{await db.collection('users').doc(signedInUser.uid).collection('results').add({testId:t.id,testTitle:t.title||'Chapter Test',subject:t.subject,chapter:t.chapter,score,total:qs.length,createdAt:firebase.firestore.FieldValue.serverTimestamp(),autoSubmitted:!!auto});toast((auto?'Time is up. ':'')+'Result saved: '+score+'/'+qs.length);const idx=Number(t.index);activePublishedTest=null;await loadChapterAttempts(idx);const host=document.getElementById('tests-'+idx);host.innerHTML='<div class="card"><h3>Test submitted</h3><p>Your score: <b>'+score+'/'+qs.length+'</b></p><p>Your result has been saved in your chapter results.</p><button class="btn btn-secondary" onclick="loadChapterContent('+idx+',&quot;'+escapeHtml(t.chapter)+'&quot;)">Back to chapter tests</button></div>'}catch(e){console.error(e);toast('Test finished, but result could not be saved. Check Firestore rules.') ;activePublishedTest=null}}
+async function submitPublishedTest(auto){
+ if(!activePublishedTest)return;clearInterval(activeTestTimer);
+ const t=activePublishedTest,form=document.getElementById('published-test-form');if(!form)return;
+ const qs=t.questions||[],selected=qs.map((q,i)=>{const a=form.querySelector('input[name="published-q-'+i+'"]:checked');return a?Number(a.value):-1});
+ try{
+  const ref=db.collection('users').doc(signedInUser.uid).collection('results').doc(t.id);
+  await ref.set({testId:t.id,testTitle:t.title||'Chapter Test',subject:t.subject,chapter:t.chapter,selected,createdAt:s1Ts(),autoSubmitted:!!auto});
+  const saved=await ref.get(),result=saved.data()||{},total=Number(result.total||qs.length),hasScore=typeof result.score==='number',score=hasScore?result.score:null;
+  toast((auto?'Time is up. ':'')+(hasScore?'Result saved: '+score+'/'+total:'Your submission was saved. Marks will appear when answers are released.'));
+  const idx=Number(t.index);activePublishedTest=null;await loadChapterAttempts(idx);
+  const host=document.getElementById('tests-'+idx);
+  host.innerHTML='<div class="card"><h3>Test submitted</h3><p>'+(hasScore?'Your score: <b>'+score+'/'+total+'</b>':'Your answers have been saved. Marks are not released yet.')+'</p><p>Your result has been saved in your chapter results.</p><button class="btn btn-secondary" onclick="loadChapterContent('+idx+',&quot;'+escapeHtml(t.chapter)+'&quot;)">Back to chapter tests</button></div>';
+ }catch(e){console.error(e);toast('Test finished, but result could not be saved. Please try again.');activePublishedTest=null}
+}
 let adminQuestionCount=0;
 function addAdminQuestion(){const host=document.getElementById('admin-test-questions');const i=adminQuestionCount++;const box=document.createElement('div');box.className='card';box.style.margin='10px 0';box.innerHTML='<h4 style="font-size:13px">Question '+(i+1)+'</h4><div class="form-group"><label>Question</label><textarea class="field" rows="2" data-q="text" placeholder="Type MCQ question"></textarea></div>'+[0,1,2,3].map((n)=>'<div class="form-group"><label>Option '+String.fromCharCode(65+n)+'</label><input class="field" data-opt="'+n+'" placeholder="Option '+String.fromCharCode(65+n)+'"></div>').join('')+'<div class="form-group"><label>Correct option</label><select class="field" data-q="answer"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></div><div class="form-group"><label>Explanation (optional)</label><textarea class="field" rows="2" data-q="explanation" placeholder="Explain the answer"></textarea></div>';host.appendChild(box)}
-async function adminPublishTest(){if(!requireAdmin())return;const subject=document.getElementById('admin-test-subject').value,chapter=document.getElementById('admin-test-chapter').value,title=document.getElementById('admin-test-title').value.trim(),duration=Number(document.getElementById('admin-test-duration').value)||20,boxes=[...document.querySelectorAll('#admin-test-questions>.card')];if(!chapter||!title||!boxes.length){toast('Choose subject and chapter, add a title and at least one MCQ.');return}const questions=[];for(const b of boxes){const question=b.querySelector('[data-q="text"]').value.trim(),options=[0,1,2,3].map(n=>b.querySelector('[data-opt="'+n+'"]').value.trim()),answer=Number(b.querySelector('[data-q="answer"]').value),explanation=b.querySelector('[data-q="explanation"]').value.trim();if(!question||options.some(x=>!x)){toast('Complete every question and all four options.');return}questions.push({question,options,answer,explanation})}try{await db.collection('tests').add({subject,chapter,title,duration,questions,published:true,createdAt:firebase.firestore.FieldValue.serverTimestamp(),createdBy:signedInUser.email});document.getElementById('admin-test-title').value='';document.getElementById('admin-test-questions').innerHTML='';adminQuestionCount=0;toast('MCQ test published successfully.');}catch(e){console.error(e);toast('Could not publish test. Check Firestore rules.')}}
+async function adminPublishTest(){
+ if(!requireAdmin())return;
+ const subject=document.getElementById('admin-test-subject').value,chapter=document.getElementById('admin-test-chapter').value,title=document.getElementById('admin-test-title').value.trim(),duration=Number(document.getElementById('admin-test-duration').value)||20,boxes=[...document.querySelectorAll('#admin-test-questions>.card')];
+ if(!chapter||!title||!boxes.length){toast('Choose subject and chapter, add a title and at least one MCQ.');return}
+ const questions=[];
+ for(const b of boxes){
+  const question=b.querySelector('[data-q="text"]').value.trim(),options=[0,1,2,3].map(n=>b.querySelector('[data-opt="'+n+'"]').value.trim()),answer=Number(b.querySelector('[data-q="answer"]').value),explanation=b.querySelector('[data-q="explanation"]').value.trim();
+  if(!question||options.some(x=>!x)){toast('Complete every question and all four options.');return}
+  questions.push({question,options,answer,explanation});
+ }
+ try{
+  const ref=db.collection('tests').doc(),batch=db.batch();
+  const publicQuestions=questions.map(q=>({question:q.question,options:q.options}));
+  const answers=questions.map(q=>q.answer),explanations=questions.map(q=>q.explanation||'No explanation was supplied for this question.');
+  batch.set(ref,{subject,chapter,title,duration,release:'immediate',questions:publicQuestions,published:true,secured:true,answersReleased:false,createdAt:s1Ts(),updatedAt:s1Ts(),createdBy:signedInUser.email});
+  batch.set(db.collection('testKeys').doc(ref.id),{answers,explanations,updatedAt:s1Ts()});
+  await batch.commit();
+  document.getElementById('admin-test-title').value='';document.getElementById('admin-test-questions').innerHTML='';adminQuestionCount=0;toast('Secure MCQ test published successfully.');
+ }catch(e){console.error(e);toast('Could not publish secure test. Please check the staging database connection.')}
+}
 
 function toggleSubjectTab(which){
  document.getElementById('subject-chapters').classList.toggle('hidden',which!=='chapters');
@@ -463,8 +495,8 @@ function openDoubtForm(){document.getElementById('doubt-form').classList.toggle(
 function submitDoubt(){const subject=document.getElementById('doubt-subject').value,title=document.getElementById('doubt-title').value.trim(),question=document.getElementById('doubt-question').value.trim();if(!title||!question){toast('Please complete your question.');return}const card=document.createElement('div');card.className='doubt-card';card.innerHTML=`<div class="d-avatar">${escapeHtml(currentUser.charAt(0).toUpperCase())}</div><div><h4 style="font-size:13px">${escapeHtml(currentUser)} <span class="tag">New</span></h4><div class="d-tags"><span class="tag">Subject: ${escapeHtml(subject)}</span></div><strong style="font-size:12px">${escapeHtml(title)}</strong><div class="d-text">${escapeHtml(question)}</div></div>`;document.getElementById('doubt-list').prepend(card);document.getElementById('doubt-form').classList.add('hidden');document.getElementById('doubt-title').value='';document.getElementById('doubt-question').value='';toast('Question added to this local preview.')}
 document.getElementById('chat-form').addEventListener('submit',e=>{e.preventDefault();const input=document.getElementById('chat-text'),value=input.value.trim();if(!value)return;const msg=document.createElement('div');msg.className='msg mine';msg.innerHTML=`<div class="msg-author">${escapeHtml(currentUser)}</div><div class="msg-bubble">${escapeHtml(value)}<div class="msg-time">Just now</div></div>`;document.getElementById('chat-messages').appendChild(msg);input.value='';document.getElementById('chat-messages').scrollTop=99999});
 function requireAdmin(){if(!signedInUser||signedInUser.emailVerified!==true||(signedInUser.email||'').toLowerCase()!==ADMIN_EMAIL){toast('Admin access denied.');showPage('notice');return false}return true}
-async function adminPublishNotice(){if(!requireAdmin())return;const title=document.getElementById('admin-notice-title').value.trim(),body=document.getElementById('admin-notice-body').value.trim();if(!title||!body){toast('Enter notice title and details.');return}try{await db.collection('notices').add({title,body,createdAt:firebase.firestore.FieldValue.serverTimestamp(),createdBy:signedInUser.email});document.getElementById('admin-notice-title').value='';document.getElementById('admin-notice-body').value='';toast('Notice published.');loadAdminData();loadPublicNotices()}catch(e){toast('Could not publish. Check Firestore rules and database setup.')}}
-async function adminAddMaterial(){if(!requireAdmin())return;const subject=document.getElementById('admin-material-subject').value,chapter=document.getElementById('admin-material-chapter').value,title=document.getElementById('admin-material-title').value.trim(),url=document.getElementById('admin-material-url').value.trim();if(!chapter||!title){toast('Enter chapter and resource title.');return}if(url&&!/^https:\/\//i.test(url)){toast('Use a valid https:// link.');return}try{await db.collection('materials').add({subject,chapter,title,url,createdAt:firebase.firestore.FieldValue.serverTimestamp(),createdBy:signedInUser.email});document.getElementById('admin-material-chapter').value='';document.getElementById('admin-material-title').value='';document.getElementById('admin-material-url').value='';toast('Resource saved.');loadAdminData()}catch(e){toast('Could not save. Check Firestore rules and database setup.')}}
+async function adminPublishNotice(){if(!requireAdmin())return;const title=document.getElementById('admin-notice-title').value.trim(),body=document.getElementById('admin-notice-body').value.trim();if(!title||!body){toast('Enter notice title and details.');return}try{await db.collection('notices').add({title,body,createdAt:s1Ts(),createdBy:signedInUser.email});document.getElementById('admin-notice-title').value='';document.getElementById('admin-notice-body').value='';toast('Notice published.');loadAdminData();loadPublicNotices()}catch(e){toast('Could not publish. Check Firestore rules and database setup.')}}
+async function adminAddMaterial(){if(!requireAdmin())return;const subject=document.getElementById('admin-material-subject').value,chapter=document.getElementById('admin-material-chapter').value,title=document.getElementById('admin-material-title').value.trim(),url=document.getElementById('admin-material-url').value.trim();if(!chapter||!title){toast('Enter chapter and resource title.');return}if(url&&!/^https:\/\//i.test(url)){toast('Use a valid https:// link.');return}try{await db.collection('materials').add({subject,chapter,title,url,createdAt:s1Ts(),createdBy:signedInUser.email});document.getElementById('admin-material-chapter').value='';document.getElementById('admin-material-title').value='';document.getElementById('admin-material-url').value='';toast('Resource saved.');loadAdminData()}catch(e){toast('Could not save. Check Firestore rules and database setup.')}}
 async function loadAdminData(){
  if(!requireAdmin())return;
  const results=await Promise.allSettled([
@@ -553,7 +585,7 @@ if(document.getElementById('reaction-kinetics-card'))rkRenderHistory();
    question navigation, auto-submit, score/percentage, review with explanations, release settings,
    student profile documents. Existing functions are extended, not removed. */
 const s1={editingId:null,keyCache:{}};
-const s1Ts=()=>firebase.firestore.FieldValue.serverTimestamp();
+const s1Ts=()=>new Date().toISOString();
 const s1Esc=s=>escapeHtml(s==null?'':s);
 
 /* ---------- student profile document (needed for student management in later stages) ---------- */
@@ -660,7 +692,7 @@ startPublishedTest=async function(testId,index){
   const t={id:doc.id,...doc.data()};
   if(!(t.questions||[]).length){toast('This test has no questions.');return}
   s1Open({mode:'live',test:t,index});
- }catch(e){console.error(e);toast('Could not open test. Check Firestore rules.')}
+ }catch(e){console.error(e);toast('Could not open test. Check staging D1 access.')}
 };
 async function s1ReviewResult(testId,index){
  try{
@@ -675,13 +707,13 @@ loadChapterAttempts=async function(index){
  const host=document.getElementById('attempts-'+index);if(!host||!signedInUser)return;
  try{
   const chapter=subjectData[currentSubject][index][0];
-  const rows=(await s1LoadResults()).filter(x=>x.subject===currentSubject&&x.chapter===chapter).sort((a,b)=>((b.createdAt&&b.createdAt.seconds)||0)-((a.createdAt&&a.createdAt.seconds)||0));
+  const rows=(await s1LoadResults()).filter(x=>x.subject===currentSubject&&x.chapter===chapter).sort((a,b)=>s2Sec(b.createdAt,a.createdAt));
   if(!rows.length){host.innerHTML='<small>Your chapter test results will appear here.</small>';return}
   const out=await Promise.all(rows.map(async x=>{
    let label,review='';
    if(typeof x.score==='number'){label=Number(x.score)+'/'+Number(x.total||0)+' ('+s1Pct(x.score,x.total)+'%)'}
    else{const key=await s1FetchKey(x.testId);if(key){const sc=s1Score(x.selected||[],key.answers);label=sc+'/'+x.total+' ('+s1Pct(sc,x.total)+'%)'}else label='Submitted · marks not released yet';review='<button class="btn btn-secondary" onclick="s1ReviewResult(&quot;'+s1Esc(x.testId)+'&quot;,'+index+')">Review</button>'}
-   const d=x.createdAt&&x.createdAt.toDate?x.createdAt.toDate().toLocaleDateString():'';
+   const d=s2Date(x.createdAt);
    return '<div class="s1-row"><div><b>'+s1Esc(x.testTitle||'Chapter test')+'</b><br><small>'+s1Esc(label)+(d?' · '+d:'')+'</small></div><div class="acts">'+review+'</div></div>';
   }));
   host.innerHTML='<h4 style="font-size:13px">Your results</h4>'+out.join('');
@@ -699,7 +731,7 @@ loadChapterContent=async function(index,chapter){
   const testDocs=ts.docs.map(d=>({id:d.id,...d.data()})).filter(x=>String(x.chapter||'').trim()===String(chapter).trim());
   tests.innerHTML=testDocs.length?testDocs.map(t=>'<div class="card"><b>'+escapeHtml(t.title||'Chapter test')+'</b><p class="subtitle">'+((t.questions||[]).length)+' MCQs · '+Number(t.duration||20)+' minutes</p>'+(done.has(t.id)?'<button class="btn btn-secondary" onclick="s1ReviewResult(&quot;'+t.id+'&quot;,'+index+')">Attempted · View result</button>':'<button class="btn" onclick="startPublishedTest(&quot;'+t.id+'&quot;,'+index+')">Start Test</button>')+'</div>').join(''):'<p class="empty">No tests published for this chapter yet.</p>';
   await loadChapterAttempts(index);
- }catch(e){console.error(e);mats.innerHTML='<p class="empty">Could not load chapter content. Check Firestore read rules.</p>';tests.innerHTML='<p class="empty">Could not load tests.</p>'}
+ }catch(e){console.error(e);mats.innerHTML='<p class="empty">Could not load chapter content. Check staging D1 access.</p>';tests.innerHTML='<p class="empty">Could not load tests.</p>'}
 };
 
 /* ---------- admin: question editor with reorder/delete ---------- */
@@ -746,7 +778,7 @@ async function s1SaveTest(publish){
   delete s1.keyCache[ref.id];
   toast(publish?'MCQ test published.':'Draft saved.');
   s1ResetForm();s1LoadAdminTests();
- }catch(e){console.error(e);toast('Could not save test. Check Firestore rules.')}
+ }catch(e){console.error(e);toast(adminErrorText(e))}
 }
 adminPublishTest=function(){return s1SaveTest(true)};
 function s1ResetForm(){
@@ -811,7 +843,7 @@ async function s1SecureOldTests(){
    const b=db.batch();b.set(db.collection('testKeys').doc(d.id),{answers,explanations,updatedAt:s1Ts()});b.update(d.ref,{questions,secured:true,release:t.release||'immediate',answersReleased:false,updatedAt:s1Ts()});await b.commit();n++;
   }
   toast(n?('Secured '+n+' existing test(s).'):'No exposed tests found.');s1LoadAdminTests();
- }catch(e){console.error(e);toast('Could not secure tests. Publish the updated Firestore rules first.')}
+ }catch(e){console.error(e);toast('Could not secure tests. Check D1 access and the secure answer-key records first.')}
 }
 
 /* ---------- hook into existing admin dashboard loading ---------- */
@@ -825,8 +857,10 @@ const s2IsAdmin=()=>!!signedInUser&&signedInUser.emailVerified===true&&(signedIn
 const s2D=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const s2Today=()=>s2D(new Date());
 function s2Week(ds){const d=new Date(ds+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return s2D(d)}
-function s2Date(ts){return ts&&ts.toDate?ts.toDate().toLocaleDateString():''}
-const s2Sec=(a,b)=>((a&&a.seconds)||0)-((b&&b.seconds)||0);
+function s2Time(ts){if(ts&&typeof ts.toDate==='function')return ts.toDate().getTime();if(ts&&typeof ts.seconds==='number')return ts.seconds*1000;const n=Date.parse(ts);return Number.isFinite(n)?n:0}
+function s2Date(ts){const n=s2Time(ts);return n?new Date(n).toLocaleDateString():''}
+function s2DateTime(ts){const n=s2Time(ts);return n?new Date(n).toLocaleString():''}
+const s2Sec=(a,b)=>s2Time(a)-s2Time(b);
 
 /* ---------- charts ---------- */
 function s2Line(vals){
@@ -837,7 +871,7 @@ function s2Line(vals){
 function s2Bar(label,pct,sub){return '<div style="margin:9px 0"><div style="display:flex;justify-content:space-between;font-size:12px"><span>'+s1Esc(label)+'</span><b>'+pct+'%</b></div><div style="background:#e8eef0;border-radius:6px;height:8px"><div style="width:'+Math.min(100,pct)+'%;background:'+(pct>=75?'var(--green)':pct>=50?'var(--teal)':'var(--red)')+';height:8px;border-radius:6px"></div></div>'+(sub?'<small style="color:var(--muted)">'+s1Esc(sub)+'</small>':'')+'</div>'}
 function s2Agg(rows,keyFn){const m={};rows.filter(r=>r.score!=null&&r.total).forEach(r=>{const k=keyFn(r);(m[k]=m[k]||{score:0,total:0,n:0});m[k].score+=r.score;m[k].total+=r.total;m[k].n++});return Object.entries(m).map(([k,v])=>({name:k,...v,pct:s1Pct(v.score,v.total)})).sort((a,b)=>b.pct-a.pct)}
 
-/* ---------- curriculum: custom subjects & chapters stored in Firestore ---------- */
+/* ---------- curriculum: custom subjects & chapters stored in the staging D1 database ---------- */
 function s2RefreshSubjectSelects(){
  document.querySelectorAll('select.s2-subj').forEach(el=>{const v=el.value,all=el.dataset.all==='1';el.innerHTML=(all?'<option value="">All subjects</option>':'')+Object.keys(subjectData).map(n=>'<option>'+s1Esc(n)+'</option>').join('');if(v&&(subjectData[v]||(all&&v===''))) el.value=v});
  ['admin-material-subject','admin-test-subject'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const v=el.value;el.innerHTML=Object.keys(subjectData).map(n=>'<option>'+s1Esc(n)+'</option>').join('');if(v&&subjectData[v])el.value=v});
@@ -913,7 +947,7 @@ async function s2SaveResource(p){
   if(s2.resEdit){data.updatedAt=s1Ts();await db.collection('materials').doc(s2.resEdit).update(data)}
   else{data.createdAt=s1Ts();data.createdBy=signedInUser.email;await db.collection('materials').add(data)}
   toast('Resource saved.');s2ResetResource(p);s2LoadResourceList(p);
- }catch(e){console.error(e);toast('Could not save. Check Firestore rules.')}
+ }catch(e){console.error(e);toast('Could not save. Check staging D1 access.')}
 }
 async function s2LoadResourceList(p){
  const host=document.getElementById('s2r-'+p+'-list');if(!host)return;
@@ -1052,49 +1086,26 @@ async function s2DeletePost(id,rid){
 async function s2LoadChallenges(){
  const host=document.getElementById('s2-chal-body');if(!host||!signedInUser)return;host.innerHTML='<p class="subtitle">Loading…</p>';
  try{
-  const [cs,mine,myScores]=await Promise.all([db.collection('challenges').where('published','==',true).get(),db.collection('users').doc(signedInUser.uid).collection('challengeResults').get(),db.collection('challengeScores').where('uid','==',signedInUser.uid).get()]);
+  const [cs,mine]=await Promise.all([db.collection('challenges').where('published','==',true).get(),db.collection('users').doc(signedInUser.uid).collection('challengeResults').get()]);
   const chal=cs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.date).localeCompare(a.date)||String(a.type).localeCompare(b.type));
-  const done=new Set(mine.docs.map(d=>d.id)),scoreOf={};myScores.docs.forEach(d=>scoreOf[d.data().challengeId]=d.data());
-  s2HealScores(mine.docs,scoreOf);
+  const done=new Set(mine.docs.map(d=>d.id));
   const today=s2Today(),tc=chal.filter(c=>c.date===today),past=chal.filter(c=>c.date!==today);
-  const card=c=>'<div class="card"><span class="tag">'+(c.type==='qotd'?'Question of the day':'Daily MCQ challenge')+(c.subject?' · '+s1Esc(c.subject):'')+'</span><h3 style="margin:8px 0 4px;font-size:16px">'+s1Esc(c.title||'')+'</h3><p class="subtitle" style="margin:0 0 10px">'+(c.questions||[]).length+' question(s) · '+Number(c.duration||5)+' min · '+s1Esc(c.date)+'</p>'+(done.has(c.id)?'<button class="btn btn-secondary" onclick="s2ReviewChallenge(\''+c.id+'\')">Attempted · '+(scoreOf[c.id]?scoreOf[c.id].score+'/'+scoreOf[c.id].total+' · ':'')+'View result</button>':(c.date===today?'<button class="btn" onclick="s2StartChallenge(\''+c.id+'\')">Start</button>':'<small>This challenge has closed.</small>'))+'</div>';
-  const myPts=Object.values(scoreOf).reduce((a,x)=>a+x.score,0),days=new Set(Object.values(scoreOf).map(x=>x.date)).size;
-  host.innerHTML='<div class="stat-grid"><div class="stat"><strong>'+myPts+'</strong><span>Total points</span></div><div class="stat"><strong>'+days+'</strong><span>Days participated</span></div><div class="stat"><strong>'+Object.keys(scoreOf).length+'</strong><span>Challenges completed</span></div></div>'+
+  const card=c=>'<div class="card"><span class="tag">'+(c.type==='qotd'?'Question of the day':'Daily MCQ challenge')+(c.subject?' · '+s1Esc(c.subject):'')+'</span><h3 style="margin:8px 0 4px;font-size:16px">'+s1Esc(c.title||'')+'</h3><p class="subtitle" style="margin:0 0 10px">'+(c.questions||[]).length+' question(s) · '+Number(c.duration||5)+' min · '+s1Esc(c.date)+'</p>'+(done.has(c.id)?'<button class="btn btn-secondary" onclick="s2ReviewChallenge(\''+c.id+'\')">Attempted · View result</button>':(c.date===today?'<button class="btn" onclick="s2StartChallenge(\''+c.id+'\')">Start</button>':'<small>This challenge has closed.</small>'))+'</div>';
+  host.innerHTML='<div class="stat-grid"><div class="stat"><strong>'+mine.size+'</strong><span>Challenges completed</span></div></div>'+
   '<h3 style="font-size:15px;margin:6px 0 10px">Today</h3>'+(tc.length?tc.map(card).join(''):'<div class="empty"><i class="fa-solid fa-calendar-day"></i><p>No challenge has been published for today yet.</p></div>')+
-  '<div class="card"><h3 style="font-size:15px;margin-bottom:8px">Leaderboard</h3><div class="tabs"><div class="tab active" id="s2-lb-w" onclick="s2Leaderboard(\'week\')">This week</div><div class="tab" id="s2-lb-l" onclick="s2Leaderboard(\'last\')">Last week</div><div class="tab" id="s2-lb-a" onclick="s2Leaderboard(\'all\')">All time</div></div><div id="s2-lb-body">Loading…</div></div>'+
+  '<div class="card"><h3 style="font-size:15px;margin-bottom:8px">Leaderboard</h3><p class="subtitle">Leaderboard scoring is temporarily paused while secure server-side score verification is being prepared. Your challenge attempts and answers are still saved privately to your account.</p></div>'+
   '<h3 style="font-size:15px;margin:6px 0 10px">Challenge history</h3>'+(past.length?past.map(card).join(''):'<p class="subtitle">No earlier challenges yet.</p>');
-  s2Leaderboard('week');
+
  }catch(e){console.error(e);host.innerHTML='<p class="empty">Could not load challenges.</p>'}
 }
-async function s2HealScores(resultDocs,scoreOf){
- for(const d of resultDocs){
-  if(scoreOf[d.id])continue;
-  try{const key=await s2ChalKey(d.id);if(key){const x=d.data();await s2WriteScore(d.id,x,key)}}catch(e){}
- }
-}
 async function s2ChalKey(id){try{const k=await db.collection('challengeKeys').doc(id).get();return k.exists?k.data():null}catch(e){return null}}
-async function s2WriteScore(id,res,key){
- const c=(await db.collection('challenges').doc(id).get()).data();
- await db.collection('challengeScores').doc(id+'_'+signedInUser.uid).set({uid:signedInUser.uid,publicName:s2.profile.publicName,challengeId:id,type:c.type,date:c.date,weekId:c.weekId,score:s1Score(res.selected,key.answers),total:c.questions.length,createdAt:s1Ts()});
-}
-async function s2Leaderboard(which){
- ['w','l','a'].forEach(k=>{const e=document.getElementById('s2-lb-'+k);if(e)e.classList.toggle('active',k===(which==='week'?'w':which==='last'?'l':'a'))});
- const host=document.getElementById('s2-lb-body');if(!host)return;host.innerHTML='Loading…';
- try{
-  const thisW=s2Week(s2Today()),ld=new Date(thisW+'T00:00:00');ld.setDate(ld.getDate()-7);
-  const q=which==='all'?db.collection('challengeScores').limit(3000):db.collection('challengeScores').where('weekId','==',which==='week'?thisW:s2D(ld));
-  const by={};(await q.get()).docs.forEach(d=>{const x=d.data(),u=(by[x.uid]=by[x.uid]||{uid:x.uid,name:x.publicName,pts:0,dates:new Set(),n:0});u.pts+=x.score;u.dates.add(x.date);u.n++});
-  const list=Object.values(by).sort((a,b)=>b.pts-a.pts||b.dates.size-a.dates.size||String(a.name).localeCompare(b.name));
-  host.innerHTML=list.length?list.slice(0,50).map((u,i)=>'<div class="s1-row" style="'+(u.uid===signedInUser.uid?'background:#eaf7f7;border-radius:8px;padding-left:8px;padding-right:8px':'')+'"><div><b>#'+(i+1)+'</b> '+s1Esc(u.name)+(u.uid===signedInUser.uid?' (you)':'')+'<br><small>'+u.dates.size+' day(s) participated</small></div><b>'+u.pts+' pts</b></div>').join('')+((list.findIndex(u=>u.uid===signedInUser.uid)>=50)?'<p class="subtitle">Your rank: #'+(list.findIndex(u=>u.uid===signedInUser.uid)+1)+'</p>':''):'<small>No scores yet for this period.</small>';
- }catch(e){console.error(e);host.textContent='Could not load leaderboard.'}
-}
 async function s2StartChallenge(id){
  try{
   const prev=await db.collection('users').doc(signedInUser.uid).collection('challengeResults').doc(id).get();
   if(prev.exists){toast('You have already completed this challenge.');return}
   const d=await db.collection('challenges').doc(id).get();if(!d.exists||d.data().published!==true){toast('Not available.');return}
   const c={id:d.id,...d.data()};
-  s1Open({mode:'challenge',test:{id:c.id,subject:c.subject||'Daily challenge',chapter:c.date,title:c.title,instructions:'You can attempt each daily challenge once. Your score counts towards the leaderboard.',duration:c.duration||5,questions:c.questions},index:0});
+  s1Open({mode:'challenge',test:{id:c.id,subject:c.subject||'Daily challenge',chapter:c.date,title:c.title,instructions:'You can attempt each daily challenge once. Your answers are saved privately. Leaderboard scoring is temporarily paused.',duration:c.duration||5,questions:c.questions},index:0});
  }catch(e){console.error(e);toast('Could not start challenge.')}
 }
 async function s2ReviewChallenge(id){
@@ -1115,7 +1126,6 @@ s1Submit=async function(auto){
   const res={challengeId:t.id,selected:r.selected,total:t.questions.length,date:t.chapter,createdAt:s1Ts()};
   await db.collection('users').doc(signedInUser.uid).collection('challengeResults').doc(t.id).set(res);
   r.key=await s2ChalKey(t.id);
-  if(r.key){try{await s2WriteScore(t.id,res,r.key)}catch(e){console.warn('Score will be recorded next time you open Challenges',e)}}
   r.phase='review';s1Render();
  }catch(e){console.error(e);r.submitting=false;toast('Could not save. Check your connection and try again.');r.phase='run';r.deadline=Math.max(r.deadline,Date.now()+60000);s1Timer=setInterval(s1Tick,500);s1Render()}
 };
@@ -1272,10 +1282,10 @@ async function s2SaveChal(publish){
  try{
   const id=date+'_'+type,open=new Date(date+'T00:00:00'),close=new Date(open.getTime());close.setDate(close.getDate()+1);
   const b=db.batch();
-  b.set(db.collection('challenges').doc(id),{date,type,title,subject:subject||'',duration,weekId:s2Week(date),opensAt:firebase.firestore.Timestamp.fromDate(open),closesAt:firebase.firestore.Timestamp.fromDate(close),questions,published:!!publish,createdAt:s1Ts(),createdBy:signedInUser.email});
+  b.set(db.collection('challenges').doc(id),{date,type,title,subject:subject||'',duration,weekId:s2Week(date),opensAt:open.toISOString(),closesAt:close.toISOString(),questions,release:'immediate',published:!!publish,createdAt:s1Ts(),createdBy:signedInUser.email});
   b.set(db.collection('challengeKeys').doc(id),{answers,explanations,updatedAt:s1Ts()});
   await b.commit();toast(publish?'Challenge published.':'Draft saved.');s2ChalAdmin();
- }catch(e){console.error(e);toast('Could not save challenge. Check Firestore rules.')}
+ }catch(e){console.error(e);toast('Could not save challenge. Check staging D1 access.')}
 }
 async function s2ChalList(){
  const host=document.getElementById('s2-chal-list');
@@ -1334,7 +1344,7 @@ async function s2SaveMarathon(){
  if(!set||!title){toast('Enter the marathon set and a title.');return}
  if(kind==='pdf'&&!/^https:\/\//i.test(url)){toast('Enter a valid https:// PDF link.');return}
  if(kind==='quiz'&&!testId){toast('Choose a published MCQ test.');return}
- try{await db.collection('marathonItems').add({set,kind,title,description,url:kind==='pdf'?url:'',testId:kind==='quiz'?testId:'',createdAt:s1Ts(),createdBy:signedInUser.email});toast('Added to Past Paper Marathon.');s2MarathonAdmin()}catch(e){console.error(e);toast('Could not save. Check Firestore rules.')}
+ try{await db.collection('marathonItems').add({set,kind,title,description,url:kind==='pdf'?url:'',testId:kind==='quiz'?testId:'',createdAt:s1Ts(),createdBy:signedInUser.email});toast('Added to Past Paper Marathon.');s2MarathonAdmin()}catch(e){console.error(e);toast('Could not save. Check staging D1 access.')}
 }
 async function s2DelMarathon(id){if(!confirm('Delete this item?'))return;try{await db.collection('marathonItems').doc(id).delete();s2MarathonAdmin()}catch(e){toast('Could not delete.')}}
 
@@ -1370,7 +1380,7 @@ async function s2SaveGuidance(){
  if(!s2IsAdmin())return;
  const section=document.getElementById('s2-g-sec').value,title=document.getElementById('s2-g-title').value.trim(),description=document.getElementById('s2-g-desc').value.trim(),url=document.getElementById('s2-g-url').value.trim();
  if(!title||!/^https:\/\//i.test(url)){toast('Enter a title and a valid https:// PDF link.');return}
- try{await db.collection('guidance').add({section,title,description,url,createdAt:s1Ts(),createdBy:signedInUser.email});toast('Guidance PDF added.');s2GuidanceAdmin()}catch(e){console.error(e);toast('Could not save. Check Firestore rules.')}
+ try{await db.collection('guidance').add({section,title,description,url,createdAt:s1Ts(),createdBy:signedInUser.email});toast('Guidance PDF added.');s2GuidanceAdmin()}catch(e){console.error(e);toast('Could not save. Check staging D1 access.')}
 }
 async function s2DelGuidance(id){if(!confirm('Delete this PDF?'))return;try{await db.collection('guidance').doc(id).delete();s2GuidanceAdmin()}catch(e){toast('Could not delete.')}}
 
@@ -1410,7 +1420,7 @@ async function s2LiveAdmin(){
   const snap=await db.collection('liveClasses').get();
   const items=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>s2Sec(b.startsAt,a.startsAt)||s2Sec(b.createdAt,a.createdAt));
   host.innerHTML='<div class="card"><h4 style="font-size:13px;margin-bottom:8px">Add a live class link</h4><div class="form-group"><label>Title</label><input id="s2-l-title" class="field" placeholder="e.g. Physics – Electrostatics live class"></div><div class="form-group"><label>Subject (optional)</label><select id="s2-l-subj" class="field s2-subj" data-all="1"></select></div><div class="form-group"><label>Date and time (optional)</label><input id="s2-l-when" type="datetime-local" class="field"></div><div class="form-group"><label>Description (optional)</label><textarea id="s2-l-desc" class="field" rows="2"></textarea></div><div class="form-group"><label>Class link (https://… Zoom, Google Meet, YouTube Live)</label><input id="s2-l-url" class="field" type="url" placeholder="https://..."></div><button class="btn" onclick="s2SaveLive()">Add live class</button></div><div class="card"><h4 style="font-size:13px;margin-bottom:6px">Live class links</h4>'+
-  (items.length?items.map(x=>'<div class="s1-row"><div><b>'+s1Esc(x.title)+'</b><br><small>'+s1Esc(x.subject||'')+(x.startsAt?' · '+x.startsAt.toDate().toLocaleString():'')+'</small></div><div class="acts"><button class="btn btn-secondary" onclick="s2DelLive(\''+x.id+'\')">Delete</button></div></div>').join(''):'Nothing added yet.')+'</div>';
+  (items.length?items.map(x=>'<div class="s1-row"><div><b>'+s1Esc(x.title)+'</b><br><small>'+s1Esc(x.subject||'')+(x.startsAt?' · '+s2DateTime(x.startsAt):'')+'</small></div><div class="acts"><button class="btn btn-secondary" onclick="s2DelLive(\''+x.id+'\')">Delete</button></div></div>').join(''):'Nothing added yet.')+'</div>';
   s2RefreshSubjectSelects();
  }catch(e){console.error(e);host.textContent=adminErrorText(e)}
 }
@@ -1420,9 +1430,9 @@ async function s2SaveLive(){
  if(!title||!/^https:\/\//i.test(url)){toast('Enter a title and a valid https:// link.');return}
  try{
   const data={title,subject,description,url,createdAt:s1Ts(),createdBy:signedInUser.email};
-  if(when)data.startsAt=firebase.firestore.Timestamp.fromDate(new Date(when));
+  if(when)data.startsAt=new Date(when).toISOString();
   await db.collection('liveClasses').add(data);toast('Live class link added.');s2LiveAdmin();
- }catch(e){console.error(e);toast('Could not save. Check Firestore rules.')}
+ }catch(e){console.error(e);toast('Could not save. Check staging D1 access.')}
 }
 async function s2DelLive(id){if(!confirm('Delete this live class link?'))return;try{await db.collection('liveClasses').doc(id).delete();s2LiveAdmin()}catch(e){toast('Could not delete.')}}
 async function s2LoadLive(){
@@ -1431,7 +1441,7 @@ async function s2LoadLive(){
  try{
   const snap=await db.collection('liveClasses').get();
   const items=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>s2Sec(b.startsAt,a.startsAt)||s2Sec(b.createdAt,a.createdAt));
-  host.innerHTML=items.length?'<h3 style="font-size:15px;margin:6px 0 10px">Live classes</h3>'+items.map(x=>'<div class="card"><span class="tag">'+s1Esc(x.subject||'Live class')+'</span><h3 style="margin:8px 0 4px;font-size:16px">'+s1Esc(x.title)+'</h3>'+(x.startsAt?'<p class="subtitle" style="margin:0 0 8px">'+x.startsAt.toDate().toLocaleString()+'</p>':'')+(x.description?'<p style="font-size:13px;margin-bottom:10px">'+s1Esc(x.description)+'</p>':'')+'<a class="btn" style="display:inline-block;text-decoration:none" href="'+s1Esc(x.url)+'" target="_blank" rel="noopener">Join / open class</a></div>').join(''):'';
+  host.innerHTML=items.length?'<h3 style="font-size:15px;margin:6px 0 10px">Live classes</h3>'+items.map(x=>'<div class="card"><span class="tag">'+s1Esc(x.subject||'Live class')+'</span><h3 style="margin:8px 0 4px;font-size:16px">'+s1Esc(x.title)+'</h3>'+(x.startsAt?'<p class="subtitle" style="margin:0 0 8px">'+s2DateTime(x.startsAt)+'</p>':'')+(x.description?'<p style="font-size:13px;margin-bottom:10px">'+s1Esc(x.description)+'</p>':'')+'<a class="btn" style="display:inline-block;text-decoration:none" href="'+s1Esc(x.url)+'" target="_blank" rel="noopener">Join / open class</a></div>').join(''):'';
  }catch(e){console.warn(e)}
 }
 const s2ShowPageOrig3=showPage;
@@ -1442,7 +1452,7 @@ showPage=function(name){s2ShowPageOrig3(name);if(name==='live'&&signedInUser)s2L
 <script>
 /* ===== Additive: bulk-paste MCQ importer (Admin → MCQ Test Manager) =====
    Parses pasted text and fills the existing MCQ question cards via addAdminQuestion().
-   Touches no Firestore/Firebase code; saving/publishing still uses the existing buttons. */
+   Does not change D1 or Firebase Authentication; saving/publishing still uses the existing buttons. */
 (function(){
 /*PARSER-START*/
 function ijmParse(text){
@@ -1525,43 +1535,11 @@ function ijmInit(){
 try{ijmInit()}catch(e){console.warn('MCQ bulk importer not loaded',e)}
 })();
 </script>
-  <script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/service-worker.js")
-      .then(() => console.log("Ijmatics offline support enabled"))
-      .catch(error => console.error("Service Worker error:", error));
-  });
-}
-  </script>
-  <script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/service-worker.js")
-      .then(() => console.log("Ijmatics offline support enabled"))
-      .catch(error => console.error("Service Worker error:", error));
-  });
-}
-  </script>
-  <script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/service-worker.js")
-      .then(() => console.log("Ijmatics offline support enabled"))
-      .catch(error => console.error(error));
-  });
-}
-  </script>
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/service-worker.js")
-      .then(() => console.log("Ijmatics offline support enabled"))
-      .catch(error => console.error(error));
-  });
-}
-</script>  
+  
+  
+  
+  
   <script src="/pwa-register.js"></script>
-  <script src="/ai-assistant.js?v=1"></script>
+  <script src="/ai-assistant.js?v=3"></script>
 </body>
 </html>

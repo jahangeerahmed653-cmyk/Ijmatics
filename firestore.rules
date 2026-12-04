@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'jahangeerahmedu@gmail.com';
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Immediate-release tests reveal their key only after this student has
+    // submitted the corresponding secure test result. Manual-release tests
+    // require the administrator to set answersReleased=true.
+    function testAnswersAvailable(testId) {
+      return exists(/databases/$(database)/documents/tests/$(testId))
+        && (
+          get(/databases/$(database)/documents/tests/$(testId)).data.answersReleased == true
+          || (
+            get(/databases/$(database)/documents/tests/$(testId)).data.release == 'immediate'
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid)/results/$(testId))
+          )
+        );
+    }
+
+    // Verified administrator: full management access across the Ijmatics
+    // staging database. Students never inherit this permission.
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // Student profile: a student may read their own profile and create
+    // their initial non-admin profile. Only the administrator may edit it.
+    match /users/{uid} {
+      allow read: if owns(uid);
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly([
+          'email', 'displayName', 'publicName', 'createdAt'
+        ])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.createdAt is timestamp
+        && (!('publicName' in request.resource.data)
+            || request.resource.data.publicName is string);
+      // Students may set their public display label, but cannot change
+      // their email, role, status, or other administrator-controlled fields.
+      allow update: if owns(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['publicName'])
+        && request.resource.data.publicName is string
+        && request.resource.data.publicName.size() <= 40;
+      allow delete: if false;
+
+      match /results/{resultId} {
+        allow read: if owns(uid);
+        allow create: if owns(uid)
+          && request.resource.data.keys().hasOnly([
+            'testId', 'testTitle', 'subject', 'chapter', 'total',
+            'selected', 'score', 'createdAt', 'autoSubmitted'
+          ])
+          && request.resource.data.keys().hasAll([
+            'testId', 'subject', 'chapter', 'total', 'createdAt'
+          ])
+          && request.resource.data.testId is string
+          && request.resource.data.subject is string
+          && request.resource.data.chapter is string
+          && request.resource.data.total is int
+          && request.resource.data.total >= 1
+          && request.resource.data.total <= 500
+          && request.resource.data.createdAt is timestamp
+          && (
+            (('selected' in request.resource.data)
+              && request.resource.data.selected is list
+              && request.resource.data.selected.size() == request.resource.data.total
+              && !('score' in request.resource.data))
+            ||
+            (('score' in request.resource.data)
+              && request.resource.data.score is int
+              && request.resource.data.score >= 0
+              && request.resource.data.score <= request.resource.data.total
+              && !('selected' in request.resource.data))
+          )
+          && (!('testTitle' in request.resource.data)
+              || request.resource.data.testTitle is string)
+          && (!('autoSubmitted' in request.resource.data)
+              || request.resource.data.autoSubmitted is bool);
+        allow update, delete: if false;
+      }
+
+      match /challengeResults/{challengeId} {
+        allow read: if owns(uid);
+        allow create: if owns(uid)
+          && request.resource.data.keys().hasOnly([
+            'challengeId', 'selected', 'total', 'date', 'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'challengeId', 'selected', 'total', 'date', 'createdAt'
+          ])
+          && request.resource.data.challengeId == challengeId
+          && request.resource.data.selected is list
+          && request.resource.data.total is int
+          && request.resource.data.total >= 1
+          && request.resource.data.total <= 500
+          && request.resource.data.selected.size() == request.resource.data.total
+          && request.resource.data.date is string
+          && request.resource.data.createdAt is timestamp;
+        allow update, delete: if false;
+      }
+    }
+
+    // Public learning content for authenticated Ijmatics users.
+    match /materials/{id} {
+      allow read: if signedIn();
+    }
+    match /subjects/{id} {
+      allow read: if signedIn();
+    }
+    match /chapters/{id} {
+      allow read: if signedIn();
+    }
+    match /notices/{id} {
+      allow read: if signedIn();
+    }
+    match /guidance/{id} {
+      allow read: if signedIn();
+    }
+    match /guidanceVideos/{id} {
+      allow read: if signedIn();
+    }
+    match /liveClasses/{id} {
+      allow read: if signedIn();
+    }
+    match /pastPapers/{id} {
+      allow read: if signedIn();
+    }
+    match /marathonItems/{id} {
+      allow read: if signedIn();
+    }
+    match /flpGroups/{id} {
+      allow read: if signedIn();
+    }
+    match /flpItems/{id} {
+      allow read: if signedIn();
+    }
+
+    // Published tests and challenges are visible to signed-in students.
+    match /tests/{id} {
+      allow read: if signedIn() && resource.data.published == true;
+    }
+    match /challenges/{id} {
+      allow read: if signedIn() && resource.data.published == true;
+    }
+
+    // Answer keys stay private to the verified administrator until a
+    // dedicated, release-aware answer-review endpoint is implemented.
+    match /testKeys/{id} {
+      allow read: if isAdmin()
+        || (signedIn() && testAnswersAvailable(id));
+      allow write: if isAdmin();
+    }
+    match /challengeKeys/{id} {
+      allow read: if isAdmin()
+        || (signedIn()
+            && get(/databases/$(database)/documents/challenges/$(id)).data.answersReleased == true);
+      allow write: if isAdmin();
+    }
+
+    // Community: authenticated users can read discussions and replies;
+    // authors can create their own posts and replies. Admin has full access.
+    match /discussions/{discussionId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid;
+      allow update, delete: if signedIn()
+        && resource.data.authorUid == request.auth.uid;
+
+      match /replies/{replyId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.authorUid == request.auth.uid;
+        allow update, delete: if signedIn()
+          && resource.data.authorUid == request.auth.uid;
+      }
+    }
+
+    match /reports/{id} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    // Public leaderboard data contains display names and scores only.
+    match /challengeScores/{id} {
+      allow read: if signedIn();
+      // Score writes are disabled for students until a trusted server
+      // verifies answers against the private challenge key.
+      allow create, update, delete: if false;
+    }
+  }
+}
