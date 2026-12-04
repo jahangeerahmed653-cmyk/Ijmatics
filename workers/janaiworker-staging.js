@@ -10,8 +10,9 @@
  * Required Worker secret:
  *   GEMINI_API_KEY       Keep private in Cloudflare Worker Secrets only.
  *
- * Firestore operations use the signed-in Firebase ID token. Firestore Security Rules
- * remain the final authorization layer. This Worker never uses a service-account key.
+ * Staging data operations use the signed-in Firebase ID token and the Cloudflare D1 API.
+ * The D1 Worker enforces verified-admin and student access rules. No Firestore database
+ * or service-account key is used by this staging Worker.
  */
 const MODEL_DEFAULT = 'gemini-3.8-flash';
 const COLLECTIONS = {
@@ -581,7 +582,7 @@ async function chat(body,token,identity,env) {
           if(!DELETE_COLLECTIONS.has(collection)||!id||id.includes('/')||id.length>180) throw new Error('This content type or record ID cannot be deleted by JanAI.');
           const currentDoc=await firestore(collection+'/'+encodeURIComponent(id),token,env,'GET');
           const currentRecord=decodeDoc(currentDoc);
-          if(!currentDoc.updateTime) throw new Error('Firestore did not return a record version. Please try again.');
+          if(!currentDoc.updateTime) throw new Error('The D1 API did not return a record version. Please try again.');
           pendingActions.push({approvalToken:await signPendingActions({uid:identity.uid,exp:Date.now()+5*60*1000,nonce:crypto.randomUUID(),actions:[{name,args:{collection,documentId:id,expectedUpdateTime:currentDoc.updateTime}}]},env),summary:'Signed single-record deletion approval; expires in five minutes.',preview:{operation:'Delete',collection,record:currentRecord}});
           result={awaitingAdministratorConfirmation:true,summary:'Prepared deletion of one exact content record. Nothing has been deleted; review the exact record shown in the confirmation panel and press Confirm Action only if correct.',currentRecord};
         }
@@ -595,7 +596,7 @@ async function chat(body,token,identity,env) {
               if(!id||id.includes('/')||id.length>180)throw new Error('Invalid notice ID.');
               const currentDoc=await firestore(`notices/${encodeURIComponent(id)}`,token,env,'GET');
               currentNotice=decodeDoc(currentDoc); expectedUpdateTime=currentDoc.updateTime;
-              if(!expectedUpdateTime)throw new Error('Firestore did not return a notice version. Please try again.');
+              if(!expectedUpdateTime)throw new Error('The D1 API did not return a notice version. Please try again.');
             }
             const data=validateData('notices',args.data,identity.uid,mode);
             const normalized={...args,data,...(expectedUpdateTime?{expectedUpdateTime}:{})};
