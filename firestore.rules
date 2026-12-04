@@ -16,6 +16,20 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    // Immediate-release tests reveal their key only after this student has
+    // submitted the corresponding secure test result. Manual-release tests
+    // require the administrator to set answersReleased=true.
+    function testAnswersAvailable(testId) {
+      return exists(/databases/$(database)/documents/tests/$(testId))
+        && (
+          get(/databases/$(database)/documents/tests/$(testId)).data.answersReleased == true
+          || (
+            get(/databases/$(database)/documents/tests/$(testId)).data.release == 'immediate'
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid)/results/$(testId))
+          )
+        );
+    }
+
     // Verified administrator: full management access across the Ijmatics
     // staging database. Students never inherit this permission.
     match /{document=**} {
@@ -153,8 +167,7 @@ service cloud.firestore {
     // dedicated, release-aware answer-review endpoint is implemented.
     match /testKeys/{id} {
       allow read: if isAdmin()
-        || (signedIn()
-            && get(/databases/$(database)/documents/tests/$(id)).data.answersReleased == true);
+        || (signedIn() && testAnswersAvailable(id));
       allow write: if isAdmin();
     }
     match /challengeKeys/{id} {
