@@ -106,7 +106,7 @@ async function firestore(path,token,env,method='GET',body) {
   const documentPath=decodeURIComponent(parsed.pathname.replace(/^\/+|\/+$/g,''));
   const isCollection=documentPath.split('/').length%2===1;
   let payload;
-  if(method==='GET') payload=isCollection?{op:'list',path:documentPath}:{op:'get',path:documentPath};
+  if(method==='GET') payload=isCollection?{op:'list',path:documentPath,limit:Number(parsed.searchParams.get('pageSize')||500)}:{op:'get',path:documentPath};
   else if(method==='POST') payload={op:'create',path:documentPath+'/'+(parsed.searchParams.get('documentId')||crypto.randomUUID()),data:fromFirestoreFields(body&&body.fields)};
   else if(method==='PATCH') payload={op:'patch',path:documentPath,data:fromFirestoreFields(body&&body.fields)};
   else if(method==='DELETE') payload={op:'delete',path:documentPath};
