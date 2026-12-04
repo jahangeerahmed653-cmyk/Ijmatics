@@ -7,11 +7,16 @@ const ADMIN_MANAGEMENT_OPTIONS = [
 ];
 function adminErrorText(error) {
   const code = String(error?.code || 'unknown').replace(/[^a-zA-Z0-9/_-]/g, '');
+  const message = String(error?.message || '');
+  if (/database\\s+\\(default\\)\\s+does not exist|database.*(?:does not exist|not configured)/i.test(message)) {
+    return 'The staging Firestore database is missing: the (default) database does not exist. Database-dependent actions cannot complete until the database is configured. (' + code + ')';
+  }
   const advice = {
     'permission-denied': 'Access was denied. Check the signed-in administrator and deployed Firestore rules.',
     'unauthenticated': 'Your session expired. Sign in again.',
     'unavailable': 'Firebase is unavailable. Check your connection and retry.',
     'failed-precondition': 'Firebase requires configuration. Check the database indexes and deployed rules.',
+    'not-found': 'The requested Firebase database or document was not found.',
     'resource-exhausted': 'Firebase quota was reached. Retry after the quota resets.',
   };
   return (advice[code.replace('firestore/', '')] || 'The operation failed. Retry and check Firebase configuration if it continues.') + ' (' + code + ')';
