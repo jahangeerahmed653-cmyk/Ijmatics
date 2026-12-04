@@ -38,7 +38,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly([
             'testId', 'testTitle', 'subject', 'chapter', 'total',
             'selected', 'score', 'percentage', 'createdAt',
-            'submittedAt', 'duration', 'answers'
+            'submittedAt', 'duration', 'answers', 'autoSubmitted'
           ]);
         allow update, delete: if false;
       }
