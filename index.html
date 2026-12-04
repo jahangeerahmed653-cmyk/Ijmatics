@@ -1052,49 +1052,26 @@ async function s2DeletePost(id,rid){
 async function s2LoadChallenges(){
  const host=document.getElementById('s2-chal-body');if(!host||!signedInUser)return;host.innerHTML='<p class="subtitle">Loading…</p>';
  try{
-  const [cs,mine,myScores]=await Promise.all([db.collection('challenges').where('published','==',true).get(),db.collection('users').doc(signedInUser.uid).collection('challengeResults').get(),db.collection('challengeScores').where('uid','==',signedInUser.uid).get()]);
+  const [cs,mine]=await Promise.all([db.collection('challenges').where('published','==',true).get(),db.collection('users').doc(signedInUser.uid).collection('challengeResults').get()]);
   const chal=cs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.date).localeCompare(a.date)||String(a.type).localeCompare(b.type));
-  const done=new Set(mine.docs.map(d=>d.id)),scoreOf={};myScores.docs.forEach(d=>scoreOf[d.data().challengeId]=d.data());
-  s2HealScores(mine.docs,scoreOf);
+  const done=new Set(mine.docs.map(d=>d.id));
   const today=s2Today(),tc=chal.filter(c=>c.date===today),past=chal.filter(c=>c.date!==today);
-  const card=c=>'<div class="card"><span class="tag">'+(c.type==='qotd'?'Question of the day':'Daily MCQ challenge')+(c.subject?' · '+s1Esc(c.subject):'')+'</span><h3 style="margin:8px 0 4px;font-size:16px">'+s1Esc(c.title||'')+'</h3><p class="subtitle" style="margin:0 0 10px">'+(c.questions||[]).length+' question(s) · '+Number(c.duration||5)+' min · '+s1Esc(c.date)+'</p>'+(done.has(c.id)?'<button class="btn btn-secondary" onclick="s2ReviewChallenge(\''+c.id+'\')">Attempted · '+(scoreOf[c.id]?scoreOf[c.id].score+'/'+scoreOf[c.id].total+' · ':'')+'View result</button>':(c.date===today?'<button class="btn" onclick="s2StartChallenge(\''+c.id+'\')">Start</button>':'<small>This challenge has closed.</small>'))+'</div>';
-  const myPts=Object.values(scoreOf).reduce((a,x)=>a+x.score,0),days=new Set(Object.values(scoreOf).map(x=>x.date)).size;
-  host.innerHTML='<div class="stat-grid"><div class="stat"><strong>'+myPts+'</strong><span>Total points</span></div><div class="stat"><strong>'+days+'</strong><span>Days participated</span></div><div class="stat"><strong>'+Object.keys(scoreOf).length+'</strong><span>Challenges completed</span></div></div>'+
+  const card=c=>'<div class="card"><span class="tag">'+(c.type==='qotd'?'Question of the day':'Daily MCQ challenge')+(c.subject?' · '+s1Esc(c.subject):'')+'</span><h3 style="margin:8px 0 4px;font-size:16px">'+s1Esc(c.title||'')+'</h3><p class="subtitle" style="margin:0 0 10px">'+(c.questions||[]).length+' question(s) · '+Number(c.duration||5)+' min · '+s1Esc(c.date)+'</p>'+(done.has(c.id)?'<button class="btn btn-secondary" onclick="s2ReviewChallenge(\''+c.id+'\')">Attempted · View result</button>':(c.date===today?'<button class="btn" onclick="s2StartChallenge(\''+c.id+'\')">Start</button>':'<small>This challenge has closed.</small>'))+'</div>';
+  host.innerHTML='<div class="stat-grid"><div class="stat"><strong>'+mine.size+'</strong><span>Challenges completed</span></div></div>'+
   '<h3 style="font-size:15px;margin:6px 0 10px">Today</h3>'+(tc.length?tc.map(card).join(''):'<div class="empty"><i class="fa-solid fa-calendar-day"></i><p>No challenge has been published for today yet.</p></div>')+
-  '<div class="card"><h3 style="font-size:15px;margin-bottom:8px">Leaderboard</h3><div class="tabs"><div class="tab active" id="s2-lb-w" onclick="s2Leaderboard(\'week\')">This week</div><div class="tab" id="s2-lb-l" onclick="s2Leaderboard(\'last\')">Last week</div><div class="tab" id="s2-lb-a" onclick="s2Leaderboard(\'all\')">All time</div></div><div id="s2-lb-body">Loading…</div></div>'+
+  '<div class="card"><h3 style="font-size:15px;margin-bottom:8px">Leaderboard</h3><p class="subtitle">Leaderboard scoring is temporarily paused while secure server-side score verification is being prepared. Your challenge attempts and answers are still saved privately to your account.</p></div>'+
   '<h3 style="font-size:15px;margin:6px 0 10px">Challenge history</h3>'+(past.length?past.map(card).join(''):'<p class="subtitle">No earlier challenges yet.</p>');
-  s2Leaderboard('week');
+
  }catch(e){console.error(e);host.innerHTML='<p class="empty">Could not load challenges.</p>'}
 }
-async function s2HealScores(resultDocs,scoreOf){
- for(const d of resultDocs){
-  if(scoreOf[d.id])continue;
-  try{const key=await s2ChalKey(d.id);if(key){const x=d.data();await s2WriteScore(d.id,x,key)}}catch(e){}
- }
-}
 async function s2ChalKey(id){try{const k=await db.collection('challengeKeys').doc(id).get();return k.exists?k.data():null}catch(e){return null}}
-async function s2WriteScore(id,res,key){
- const c=(await db.collection('challenges').doc(id).get()).data();
- await db.collection('challengeScores').doc(id+'_'+signedInUser.uid).set({uid:signedInUser.uid,publicName:s2.profile.publicName,challengeId:id,type:c.type,date:c.date,weekId:c.weekId,score:s1Score(res.selected,key.answers),total:c.questions.length,createdAt:s1Ts()});
-}
-async function s2Leaderboard(which){
- ['w','l','a'].forEach(k=>{const e=document.getElementById('s2-lb-'+k);if(e)e.classList.toggle('active',k===(which==='week'?'w':which==='last'?'l':'a'))});
- const host=document.getElementById('s2-lb-body');if(!host)return;host.innerHTML='Loading…';
- try{
-  const thisW=s2Week(s2Today()),ld=new Date(thisW+'T00:00:00');ld.setDate(ld.getDate()-7);
-  const q=which==='all'?db.collection('challengeScores').limit(3000):db.collection('challengeScores').where('weekId','==',which==='week'?thisW:s2D(ld));
-  const by={};(await q.get()).docs.forEach(d=>{const x=d.data(),u=(by[x.uid]=by[x.uid]||{uid:x.uid,name:x.publicName,pts:0,dates:new Set(),n:0});u.pts+=x.score;u.dates.add(x.date);u.n++});
-  const list=Object.values(by).sort((a,b)=>b.pts-a.pts||b.dates.size-a.dates.size||String(a.name).localeCompare(b.name));
-  host.innerHTML=list.length?list.slice(0,50).map((u,i)=>'<div class="s1-row" style="'+(u.uid===signedInUser.uid?'background:#eaf7f7;border-radius:8px;padding-left:8px;padding-right:8px':'')+'"><div><b>#'+(i+1)+'</b> '+s1Esc(u.name)+(u.uid===signedInUser.uid?' (you)':'')+'<br><small>'+u.dates.size+' day(s) participated</small></div><b>'+u.pts+' pts</b></div>').join('')+((list.findIndex(u=>u.uid===signedInUser.uid)>=50)?'<p class="subtitle">Your rank: #'+(list.findIndex(u=>u.uid===signedInUser.uid)+1)+'</p>':''):'<small>No scores yet for this period.</small>';
- }catch(e){console.error(e);host.textContent='Could not load leaderboard.'}
-}
 async function s2StartChallenge(id){
  try{
   const prev=await db.collection('users').doc(signedInUser.uid).collection('challengeResults').doc(id).get();
   if(prev.exists){toast('You have already completed this challenge.');return}
   const d=await db.collection('challenges').doc(id).get();if(!d.exists||d.data().published!==true){toast('Not available.');return}
   const c={id:d.id,...d.data()};
-  s1Open({mode:'challenge',test:{id:c.id,subject:c.subject||'Daily challenge',chapter:c.date,title:c.title,instructions:'You can attempt each daily challenge once. Your score counts towards the leaderboard.',duration:c.duration||5,questions:c.questions},index:0});
+  s1Open({mode:'challenge',test:{id:c.id,subject:c.subject||'Daily challenge',chapter:c.date,title:c.title,instructions:'You can attempt each daily challenge once. Your answers are saved privately. Leaderboard scoring is temporarily paused.',duration:c.duration||5,questions:c.questions},index:0});
  }catch(e){console.error(e);toast('Could not start challenge.')}
 }
 async function s2ReviewChallenge(id){
@@ -1115,7 +1092,6 @@ s1Submit=async function(auto){
   const res={challengeId:t.id,selected:r.selected,total:t.questions.length,date:t.chapter,createdAt:s1Ts()};
   await db.collection('users').doc(signedInUser.uid).collection('challengeResults').doc(t.id).set(res);
   r.key=await s2ChalKey(t.id);
-  if(r.key){try{await s2WriteScore(t.id,res,r.key)}catch(e){console.warn('Score will be recorded next time you open Challenges',e)}}
   r.phase='review';s1Render();
  }catch(e){console.error(e);r.submitting=false;toast('Could not save. Check your connection and try again.');r.phase='run';r.deadline=Math.max(r.deadline,Date.now()+60000);s1Timer=setInterval(s1Tick,500);s1Render()}
 };
