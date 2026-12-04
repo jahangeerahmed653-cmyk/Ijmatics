@@ -29,3 +29,11 @@ This branch prepares a separate static-hosting deployment for Ijmatics. It is in
 ## Important
 
 This branch is a hosting preparation only. Creating a branch or pull request does not deploy the site. Do not merge into `main` until the staging site has been verified.
+
+
+## Created staging project
+
+- Cloudflare Pages project: `ijmatics-staging`
+- Staging URL: https://ijmatics-staging.pages.dev
+- Production branch for this isolated Pages project: `cloudflare-pages-hosting-only`
+- This is a separate Pages project; the existing production website and production domain are unchanged.
