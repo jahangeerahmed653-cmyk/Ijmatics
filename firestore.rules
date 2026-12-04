@@ -1,0 +1,137 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'jahangeerahmedu@gmail.com';
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Verified administrator: full management access across the Ijmatics
+    // staging database. Students never inherit this permission.
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // Student profile: a student may read their own profile and create
+    // their initial non-admin profile. Only the administrator may edit it.
+    match /users/{uid} {
+      allow read: if owns(uid);
+      allow create: if owns(uid)
+        && request.resource.data.email == request.auth.token.email
+        && (!('role' in request.resource.data)
+            || request.resource.data.role != 'admin');
+      allow update, delete: if false;
+
+      match /results/{resultId} {
+        allow read: if owns(uid);
+        allow create: if owns(uid)
+          && request.resource.data.keys().hasOnly([
+            'testId', 'testTitle', 'subject', 'chapter', 'total',
+            'selected', 'score', 'percentage', 'createdAt',
+            'submittedAt', 'duration', 'answers'
+          ]);
+        allow update, delete: if false;
+      }
+
+      match /challengeResults/{challengeId} {
+        allow read: if owns(uid);
+        allow create: if owns(uid);
+        allow update, delete: if false;
+      }
+    }
+
+    // Public learning content for authenticated Ijmatics users.
+    match /materials/{id} {
+      allow read: if signedIn();
+    }
+    match /subjects/{id} {
+      allow read: if signedIn();
+    }
+    match /chapters/{id} {
+      allow read: if signedIn();
+    }
+    match /notices/{id} {
+      allow read: if signedIn();
+    }
+    match /guidance/{id} {
+      allow read: if signedIn();
+    }
+    match /guidanceVideos/{id} {
+      allow read: if signedIn();
+    }
+    match /liveClasses/{id} {
+      allow read: if signedIn();
+    }
+    match /pastPapers/{id} {
+      allow read: if signedIn();
+    }
+    match /marathonItems/{id} {
+      allow read: if signedIn();
+    }
+    match /flpGroups/{id} {
+      allow read: if signedIn();
+    }
+    match /flpItems/{id} {
+      allow read: if signedIn();
+    }
+
+    // Published tests and challenges are visible to signed-in students.
+    match /tests/{id} {
+      allow read: if signedIn() && resource.data.published == true;
+    }
+    match /challenges/{id} {
+      allow read: if signedIn() && resource.data.published == true;
+    }
+
+    // Answer keys stay private to the verified administrator until a
+    // dedicated, release-aware answer-review endpoint is implemented.
+    match /testKeys/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /challengeKeys/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // Community: authenticated users can read discussions and replies;
+    // authors can create their own posts and replies. Admin has full access.
+    match /discussions/{discussionId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid;
+      allow update, delete: if signedIn()
+        && resource.data.authorUid == request.auth.uid;
+
+      match /replies/{replyId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.authorUid == request.auth.uid;
+        allow update, delete: if signedIn()
+          && resource.data.authorUid == request.auth.uid;
+      }
+    }
+
+    match /reports/{id} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    // Public leaderboard data contains display names and scores only.
+    match /challengeScores/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}
