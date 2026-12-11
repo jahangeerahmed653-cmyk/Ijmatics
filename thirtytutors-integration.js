@@ -520,7 +520,7 @@
       liveAudioContext=new AudioContextClass();await liveAudioContext.resume();if(attempt!==liveAttempt)return;
       liveStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(attempt!==liveAttempt){liveStream.getTracks().forEach(track=>track.stop());liveStream=null;return;}
       const idToken=await user.getIdToken();
-      const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,language:voiceLanguage.value}),credentials:"omit"});
+      const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,language:voiceLanguage.value,studyMemory:String(readLocal(memoryKey(),"")||"").slice(0,2500),history:history.slice(-8)}),credentials:"omit"});
       const tokenData=await response.json().catch(()=>({}));
       if(attempt!==liveAttempt)return;
       if(!response.ok||!tokenData.token)throw new Error(tokenData.error||"Could not start Live voice ("+response.status+").");
