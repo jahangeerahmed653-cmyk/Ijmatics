@@ -13,7 +13,7 @@
   page.innerHTML = [
     '<h1 class="title">MDCAT AI Tutor</h1>',
     '<p class="subtitle">Ask Physics, Chemistry, Biology and Logical Reasoning questions.</p>',
-    '<div class="notice">Free AI study tutor for MDCAT practice. Gemini free-tier quotas may apply. Browser voice and animated avatar are supported where available. Chat saving is optional and stays on this device.</div>',
+    '<div class="notice">Free AI study tutor for MDCAT practice. Text and Live audio are processed by Google Gemini; free-tier data-use terms apply, and submitted content may be used to improve Google products. Do not share private personal information. Gemini quotas may apply. Browser voice and animated avatar are supported where available. Chat saving is optional and stays on this device.</div>',
     '<style>',
     '#ijm-tutor-card{max-width:850px;padding:0;overflow:hidden}',
     '#ijm-avatar-panel{max-width:850px;margin:12px 0;padding:14px;display:flex;align-items:center;gap:14px}',
