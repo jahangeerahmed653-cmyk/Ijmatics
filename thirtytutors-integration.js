@@ -38,7 +38,9 @@
     ' <form id="ijm-tutor-compose">',
     '  <label for="ijm-tutor-input" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px">Your question</label>',
     '  <textarea id="ijm-tutor-input" maxlength="4000" placeholder="Example: Explain capacitive reactance in easy Urdu with one example…"></textarea>',
-    '  <div id="ijm-tutor-actions"><button class="btn" id="ijm-tutor-send" type="submit">Ask tutor</button><button class="btn btn-secondary" id="ijm-tutor-reset" type="button">Clear chat</button><span id="ijm-tutor-status" aria-live="polite">Ready.</span></div>',
+    '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><label for="ijm-voice-language">Voice language</label><select id="ijm-voice-language"><option value="ur-PK">Urdu</option><option value="en-US">English</option><option value="sd-PK">Sindhi (if supported)</option></select></div>',
+'  <div id="ijm-tutor-actions"><button class="btn" id="ijm-tutor-send" type="submit">Ask tutor</button><button class="btn btn-secondary" id="ijm-tutor-mic" type="button">Speak question</button><button class="btn btn-secondary" id="ijm-tutor-stop-mic" type="button" disabled>Stop mic</button><button class="btn btn-secondary" id="ijm-tutor-stop-speech" type="button">Stop voice</button><button class="btn btn-secondary" id="ijm-tutor-reset" type="button">Clear chat</button><span id="ijm-tutor-status" aria-live="polite">Ready.</span></div>',
+'  <p style="font-size:11px;color:var(--muted);margin:8px 0 0">Browser speech services may process audio outside Ijmatics. Microphone starts only when you tap Speak question.</p>',
     ' </form>',
     '</div>'
   ].join("");
@@ -133,6 +135,7 @@
       history.push({ role: "model", text: reply });
       history = history.slice(-10);
       setStatus("Ready.");
+      speakReply();
     } catch (error) {
       addMessage("model", "Could not get an answer: " + (error.message || "Please try again."));
       setStatus("Request failed.", true);
@@ -143,10 +146,43 @@
     }
   }
 
+  const micButton = document.getElementById("ijm-tutor-mic");
+  const stopMicButton = document.getElementById("ijm-tutor-stop-mic");
+  const stopSpeechButton = document.getElementById("ijm-tutor-stop-speech");
+  const voiceLanguage = document.getElementById("ijm-voice-language");
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  function stopSpeaking(){ if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }
+  function speakReply(){
+    if (!("speechSynthesis" in window)) { setStatus("Speech output is not supported.", true); return; }
+    const replies = messages.querySelectorAll(".ijm-tutor-msg:not(.user) div");
+    if (!replies.length) return;
+    stopSpeaking();
+    const utterance = new SpeechSynthesisUtterance(replies[replies.length-1].textContent);
+    utterance.lang = voiceLanguage.value; utterance.rate = 0.92;
+    utterance.onstart = () => setStatus("Speaking answer…");
+    utterance.onend = () => setStatus("Ready.");
+    window.speechSynthesis.speak(utterance);
+  }
+  function startListening(){
+    if (!SpeechRecognition) { setStatus("Voice input unavailable. Please type your question.", true); return; }
+    if (busy) return;
+    recognition = new SpeechRecognition(); recognition.lang = voiceLanguage.value;
+    recognition.continuous = false; recognition.interimResults = true;
+    recognition.onstart = () => { micButton.disabled = true; stopMicButton.disabled = false; setStatus("Listening…"); };
+    recognition.onresult = event => { let text = ""; for(let i=0;i<event.results.length;i++) text += event.results[i][0].transcript + " "; input.value = text.trim(); };
+    recognition.onerror = event => setStatus("Microphone issue: " + event.error, true);
+    recognition.onend = () => { micButton.disabled = false; stopMicButton.disabled = true; recognition = null; setStatus(input.value.trim() ? "Review your words, then tap Ask tutor." : "No speech captured. Type instead."); };
+    try { recognition.start(); } catch (_) { setStatus("Could not start microphone.", true); }
+  }
+  micButton.addEventListener("click", startListening);
+  stopMicButton.addEventListener("click", () => { if(recognition) recognition.stop(); });
+  stopSpeechButton.addEventListener("click", stopSpeaking);
   subject.addEventListener("change", refreshChapters);
   form.addEventListener("submit", sendQuestion);
   resetButton.addEventListener("click", () => {
     if (busy) return;
+    stopSpeaking(); if (recognition) recognition.abort();
     history = [];
     messages.replaceChildren();
     addMessage("model", "Assalam-o-Alaikum! Select your subject and chapter, then ask your MDCAT question. I can explain in simple Urdu or English.");
