@@ -316,6 +316,20 @@
     const missed={};rows.forEach(row=>(Array.isArray(row.answers)?row.answers:[]).forEach(answer=>{if(answer&&!answer.correct){const topic=String(answer.topic||row.chapter||"General");missed[topic]=(missed[topic]||0)+1;}}));
     const weak=Object.entries(missed).sort((a,b)=>b[1]-a[1]).slice(0,3);
     if(weak.length){const weakLine=document.createElement("p");weakLine.style.cssText="margin:0 0 9px;color:var(--muted)";weakLine.textContent="Topics to revisit: "+weak.map(x=>x[0]+" ("+x[1]+" wrong)").join(", ");quizHistoryBox.appendChild(weakLine);}
+    const chapterStats={};
+    rows.forEach(row=>{
+      const key=(row.subject||"Subject")+" / "+(row.chapter||"General");
+      if(!chapterStats[key])chapterStats[key]={score:0,total:0,attempts:0};
+      chapterStats[key].score+=Number(row.score)||0;chapterStats[key].total+=Number(row.total)||0;chapterStats[key].attempts++;
+    });
+    const chapterHeading=document.createElement("strong");chapterHeading.textContent="Chapter mastery";quizHistoryBox.appendChild(chapterHeading);
+    Object.entries(chapterStats).slice(0,6).forEach(([name,stat])=>{
+      const accuracy=stat.total?Math.round(stat.score/stat.total*100):0;
+      const status=stat.attempts>=3&&accuracy>=80?"Strong":accuracy<60?"Revise":"Building";
+      const line=document.createElement("div");line.style.cssText="padding:4px 0;color:var(--muted)";
+      line.textContent=name+" · "+accuracy+"% · "+status+" · "+stat.attempts+" attempt(s)";
+      quizHistoryBox.appendChild(line);
+    });
     const recentTitle=document.createElement("strong"); recentTitle.textContent="Recent attempts"; quizHistoryBox.appendChild(recentTitle);
     rows.slice(0,10).forEach(row=>{
       const line=document.createElement("div");line.style.cssText="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid var(--border)";
