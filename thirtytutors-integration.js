@@ -405,7 +405,7 @@
   function finishLiveTurn(){
     if(liveAssistantText){history.push({role:"model",text:liveAssistantText});history=history.slice(-30);saveCurrentChat();}
     liveAssistantBubble=null;liveAssistantBody=null;liveAssistantText="";
-    if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){setAvatarState("listening");setStatus("Live tutor is listening…");}
+    if(liveSocket&&liveSocket.readyState===WebSocket.OPEN&&!liveOutputSources.length){setAvatarState("listening");setStatus("Live tutor is listening…");}
   }
   async function stopLive(){
     liveStopping=true;
@@ -413,7 +413,7 @@
     try{if(liveMicSource)liveMicSource.disconnect();}catch(_){}
     if(liveStream)liveStream.getTracks().forEach(track=>track.stop());
     stopLiveAudioOutput();
-    if(liveSocket){const socket=liveSocket;liveSocket=null;try{socket.close(1000,"Student stopped live tutor");}catch(_){}}
+    if(liveSocket){const socket=liveSocket;liveSocket=null;socket.onclose=null;socket.onerror=null;try{socket.close(1000,"Student stopped live tutor");}catch(_){}}
     if(liveAudioContext){const context=liveAudioContext;liveAudioContext=null;try{await context.close();}catch(_){}}
     liveStream=null;liveMicSource=null;liveProcessor=null;liveAssistantBubble=null;liveAssistantBody=null;liveAssistantText="";
     liveStartButton.disabled=false;liveStopButton.disabled=true;setAvatarState("idle");setStatus("Live voice stopped.");liveStopping=false;
@@ -438,7 +438,7 @@
       liveSocket=new WebSocket(wsUrl);
       liveSocket.onopen=()=>{
         if(!liveSocket)return;
-        liveSocket.send(JSON.stringify({setup:{model:"models/"+tokenData.model}}));
+        liveSocket.send(JSON.stringify({setup:{model:"models/"+tokenData.model,responseModalities:["AUDIO"],sessionResumption:{},inputAudioTranscription:{},outputAudioTranscription:{}}}));
       };
       liveSocket.onmessage=event=>{
         let packet;try{packet=JSON.parse(event.data);}catch(_){return;}
