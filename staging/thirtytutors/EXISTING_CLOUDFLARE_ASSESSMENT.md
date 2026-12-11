@@ -3,7 +3,7 @@
 Checked: 12 December 2026
 Worker: `janaiworker-staging`
 Repository branch: `ai-tutor-reliability-staging`
-This is a read-only assessment. No Worker, secret, route, domain, or production resource was changed.
+This file began as a read-only assessment. A dedicated tutor route was subsequently added to the staging Worker only; no production resource or secret value was changed.
 
 ## Confirmed deployed configuration
 
@@ -18,18 +18,19 @@ A read-only settings inspection confirms these bindings exist:
 
 The secret values were not retrieved, displayed, or changed.
 
-## What this means for the tutor
+## Current tutor routes on staging
 
-The existing Worker has AI-related configuration that may be reusable for a native Ijmatics MDCAT text tutor. The settings alone do not prove which routes are implemented, whether the Gemini secret is currently valid, whether a voice/WebSocket endpoint exists, or whether the current UI sends the required authentication and request format.
+The staging Worker source now includes:
+- `/student-tutor`: validates a Firebase ID token, requires a verified email, limits request sizes/history, calls Gemini server-side and returns a text reply.
+- `/student-live-token`: validates the same student identity, issues a short-lived, single-use Gemini Live ephemeral token, applies a best-effort per-student in-memory issuance limit, and constrains the model/session configuration. The permanent Gemini key stays server-side.
+- Existing admin `/chat` functionality remains a separate route; student routes do not expose admin tools or D1 writes.
 
-The Worker source identifies it as the Irmatics full-site AI backend, declares a Gemini text model default, authenticates Firebase ID tokens for its admin workflow, and uses the separate `ijmatics-db-staging` D1 adapter for staging data operations.
-
-It is not the ThirtyTutors Python/FastAPI server. Do not point the ThirtyTutors iframe at this Worker without a verified compatible API. Do not expose any secret to browser code.
+The Live client connects directly to Gemini using the short-lived token, streams 16 kHz PCM audio, receives native audio/transcriptions, and handles session resumption/context compression. This is an original Ijmatics implementation, not the ThirtyTutors Python/FastAPI server.
 
 ## Safe implementation decision
 
-The best next step is to inspect the exact deployed Worker request handlers and the Ijmatics tutor page together, then add a dedicated authenticated MDCAT tutor route in a separate staging deployment. Keep ThirtyTutors voice/avatar hosting separate unless its Python app can be safely adapted and hosted with durable private storage.
+Keep the tutor on staging until the Android acceptance checklist passes. Do not point an iframe at the upstream ThirtyTutors server. Do not expose any secret to browser code. Do not add production origins or modify production Workers.
 
 ## Current truth
 
-No new tutor route has been deployed and no end-to-end chat or voice test has been run. The existing staging Worker and production site remain unchanged. This file records verified configuration only, not a completed integration.
+The two tutor routes are deployed on `janaiworker-staging` and the corresponding client code is on `ai-tutor-reliability-staging`. The browser-side script passes JavaScript syntax checks and the Worker content update passed Cloudflare validation. No verified-student end-to-end text or Live voice test has yet been performed. Production site, production Worker and Firebase production data remain unchanged. This file records verified configuration only, not a completed integration.
