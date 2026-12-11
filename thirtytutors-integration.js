@@ -23,13 +23,13 @@
     '#ijm-avatar-face:before{left:-5px} #ijm-avatar-face:after{right:-5px}',
     '#ijm-avatar-eyes{position:absolute;top:17px;left:13px;width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffffff 0 1px,#174b50 2px);box-shadow:25px 0 #174b50;animation:ijmBlink 5s infinite}',
     '@keyframes ijmBlink{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.12)}}',
-    '#ijm-avatar-mouth{position:absolute;left:23px;top:31px;width:12px;height:4px;border-radius:0 0 10px 10px;background:#087b83;transform-origin:center top}',
+    '#ijm-avatar-mouth{position:absolute;left:23px;top:31px;width:12px;height:4px;border-radius:0 0 10px 10px;background:#087b83;transform-origin:center center;transform:scaleY(var(--ijm-mouth-open,1))}',
     '#ijm-avatar.speaking #ijm-avatar-mouth{animation:ijmLip .22s ease-in-out infinite alternate} #ijm-avatar.speaking #ijm-avatar-face{animation:ijmBob .45s ease-in-out infinite alternate}',
     '@keyframes ijmBob{from{transform:translateZ(9px) rotateX(-5deg) translateY(0)}to{transform:translateZ(9px) rotateX(-5deg) translateY(-2px)}}',
     '#ijm-avatar.listening #ijm-avatar-eyes{transform:scale(1.12)} #ijm-avatar.thinking #ijm-avatar-eyes{transform:translateY(2px) scaleY(.8)}',
     '#ijm-avatar.thinking{animation:ijmThink 1s ease-in-out infinite alternate}',
     '#ijm-avatar.listening{box-shadow:0 0 0 7px #12a89d22,0 4px 16px #007b8326}',
-    '@keyframes ijmLip{from{height:3px;transform:scaleX(.8)}to{height:13px;transform:scaleX(1.15)}}',
+    '@keyframes ijmLip{from{height:3px}to{height:13px}}',
     '@keyframes ijmThink{from{transform:translateY(0)}to{transform:translateY(-3px)}}',
     '#ijm-avatar-copy{font-size:12px;line-height:1.5} #ijm-avatar-state{font-weight:700;color:var(--teal)}',
     '#ijm-quiz-history{font-size:12px;margin-top:10px;line-height:1.6}',
@@ -209,6 +209,7 @@
     avatar.classList.remove("idle","listening","thinking","speaking"); avatar.classList.add(state);
     const labels={idle:["Tutor is ready","Ask a question or tap the microphone."],listening:["Listening…","Speak clearly; your transcript will appear for review."],thinking:["Thinking…","Preparing an explanation for your question."],speaking:["Speaking…","The animated mouth follows speech activity."]};
     const item=labels[state]||labels.idle; avatarState.textContent=item[0]; avatarHint.textContent=item[1];
+    if(state!=="speaking")avatar.style.setProperty("--ijm-mouth-open","1");
   }
   function setStatus(text, error) {
     status.textContent = text;
@@ -425,8 +426,9 @@
     const binary=atob(base64), bytes=new Uint8Array(binary.length);
     for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
     const sampleCount=Math.floor(bytes.length/2), pcm=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength), sampleRate=Number((String(mimeType||"").match(/rate=(\\d+)/)||[])[1]||24000);
-    const audioBuffer=liveAudioContext.createBuffer(1,sampleCount,sampleRate), channel=audioBuffer.getChannelData(0);
-    for(let i=0;i<sampleCount;i++)channel[i]=pcm.getInt16(i*2,true)/32768;
+    const audioBuffer=liveAudioContext.createBuffer(1,sampleCount,sampleRate), channel=audioBuffer.getChannelData(0);let energy=0;
+    for(let i=0;i<sampleCount;i++){channel[i]=pcm.getInt16(i*2,true)/32768;energy+=channel[i]*channel[i];}
+    const rms=Math.sqrt(energy/Math.max(1,sampleCount));avatar.style.setProperty("--ijm-mouth-open",String(Math.max(0.45,Math.min(2.4,0.45+rms*9))));
     const source=liveAudioContext.createBufferSource(); source.buffer=audioBuffer; source.connect(liveAudioContext.destination);
     const now=liveAudioContext.currentTime; liveNextPlayTime=Math.max(liveNextPlayTime,now+0.025); source.start(liveNextPlayTime); liveNextPlayTime+=audioBuffer.duration;
     liveOutputSources.push(source); source.onended=()=>{liveOutputSources=liveOutputSources.filter(x=>x!==source);if(!liveOutputSources.length&&liveSocket&&liveSocket.readyState===WebSocket.OPEN){setAvatarState("listening");setStatus("Live tutor is listening…");}};
