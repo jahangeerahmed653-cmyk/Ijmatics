@@ -311,6 +311,9 @@
     if(!Array.isArray(rows)||!rows.length){const empty=document.createElement("p");empty.textContent="No completed quizzes yet.";quizHistoryBox.appendChild(empty);return;}
     const attempts=rows.length, total=rows.reduce((sum,x)=>sum+(Number(x.total)||0),0), earned=rows.reduce((sum,x)=>sum+(Number(x.score)||0),0);
     const summary=document.createElement("p"); summary.style.cssText="margin:5px 0 9px;color:var(--muted)"; summary.textContent=attempts+" quizzes · "+(total?Math.round(earned/total*100):0)+"% overall accuracy · "+earned+"/"+total+" correct"; quizHistoryBox.appendChild(summary);
+    const missed={};rows.forEach(row=>(Array.isArray(row.answers)?row.answers:[]).forEach(answer=>{if(answer&&!answer.correct){const topic=String(answer.topic||row.chapter||"General");missed[topic]=(missed[topic]||0)+1;}}));
+    const weak=Object.entries(missed).sort((a,b)=>b[1]-a[1]).slice(0,3);
+    if(weak.length){const weakLine=document.createElement("p");weakLine.style.cssText="margin:0 0 9px;color:var(--muted)";weakLine.textContent="Topics to revisit: "+weak.map(x=>x[0]+" ("+x[1]+" wrong)").join(", ");quizHistoryBox.appendChild(weakLine);}
     const recentTitle=document.createElement("strong"); recentTitle.textContent="Recent attempts"; quizHistoryBox.appendChild(recentTitle);
     rows.slice(0,10).forEach(row=>{
       const line=document.createElement("div");line.style.cssText="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid var(--border)";
@@ -326,7 +329,7 @@
             const item=document.createElement("p");item.style.margin="7px 0";
             const chosen=Array.isArray(answer.options)?answer.options[answer.chosen]:"";
             const correct=Array.isArray(answer.options)?answer.options[answer.correctAnswer]:"";
-            item.textContent=(index+1)+". "+answer.question+" — Your answer: "+chosen+". Correct: "+correct+". "+(answer.explanation||"");
+            item.textContent=(index+1)+". "+answer.question+" — Topic: "+(answer.topic||"General")+". Your answer: "+chosen+". Correct: "+correct+". "+(answer.explanation||"");
             panel.appendChild(item);
           });
           line.after(panel);review.textContent="Hide review";
@@ -354,7 +357,7 @@
       const rawAnswer=String(q.answer).trim().toUpperCase();
       const answer=/^[A-D]$/.test(rawAnswer)?"ABCD".indexOf(rawAnswer):Number(rawAnswer);
       if(!q.question||options.length!==4||!Number.isInteger(answer)||answer<0||answer>3) throw new Error("Question "+(i+1)+" has an invalid format. Please generate again.");
-      return {question:String(q.question),options,answer,explanation:String(q.explanation||"")};
+      return {question:String(q.question),options,answer,topic:String(q.topic||chapter.value||"General"),difficulty:String(q.difficulty||level.value),explanation:String(q.explanation||"")};
     });
   }
   function renderQuizQuestion(){
@@ -375,7 +378,7 @@
       if(!selected){quizProgress.textContent="Choose an option first.";return;}
       const chosen=Number(selected.value), correct=chosen===q.answer;
       if(correct) activeQuiz.score++;
-      activeQuiz.answers.push({question:q.question,options:q.options,chosen,correctAnswer:q.answer,correct,explanation:q.explanation});
+      activeQuiz.answers.push({question:q.question,options:q.options,chosen,correctAnswer:q.answer,correct,topic:q.topic,difficulty:q.difficulty,explanation:q.explanation});
       const feedback=document.createElement("div"); feedback.style.cssText="padding:10px;margin-top:10px;border-radius:8px;background:var(--bg)";
       feedback.textContent=(correct?"Correct! ":"Not quite. Correct answer: "+String.fromCharCode(65+q.answer)+". ")+(q.explanation||"");
       quizContent.appendChild(feedback);
