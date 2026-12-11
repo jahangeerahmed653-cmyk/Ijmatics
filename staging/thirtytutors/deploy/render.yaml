@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: ijmatics-thirtytutors-private
+    runtime: docker
+    plan: standard
+    rootDir: staging/thirtytutors/deploy
+    healthCheckPath: /
+    autoDeploy: false
+    disk:
+      name: thirtytutors-data
+      mountPath: /data
+      sizeGB: 2
