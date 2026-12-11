@@ -157,12 +157,12 @@
   document.getElementById("ijm-data-restore").addEventListener("click",()=>backupInput.click());
   backupInput.addEventListener("change",async()=>{
     const file=backupInput.files&&backupInput.files[0]; if(!file)return;
-    try{ if(file.size>200000)throw new Error("Backup file is too large."); const data=JSON.parse(await file.text());
+    try{ if(file.size>4000000)throw new Error("Backup file is too large."); const data=JSON.parse(await file.text());
       if(!data||data.app!=="Ijmatics MDCAT AI Tutor"||data.version!==1||data.uid!==currentUid())throw new Error("This backup does not belong to the signed-in account or is not supported.");
-      if(typeof data.memory!=="string"||!Array.isArray(data.progress)||!Array.isArray(data.quizResults)||!Array.isArray(data.chats))throw new Error("Backup structure is invalid.");
+      if(typeof data.memory!=="string"||!Array.isArray(data.progress)||!Array.isArray(data.quizResults))throw new Error("Backup structure is invalid.");
       localStorage.setItem(memoryKey(),data.memory.slice(0,2500)); localStorage.setItem(progressKey(),JSON.stringify(data.progress.filter(x=>typeof x==="string").slice(0,200)));
       localStorage.setItem("ijmTutorQuizResults_v1_"+currentUid(),JSON.stringify(data.quizResults.filter(x=>x&&typeof x==="object"&&Number.isFinite(Number(x.score))&&Number.isFinite(Number(x.total))).slice(0,30)));
-      localStorage.setItem(chatsKey(),JSON.stringify(data.chats.filter(x=>x&&typeof x.id==="string"&&Array.isArray(x.history)).slice(0,20)));
+      const restoredChats=(Array.isArray(data.chats)?data.chats:[]).filter(x=>x&&typeof x.id==="string"&&Array.isArray(x.history)).slice(0,20).map(x=>({id:x.id.slice(0,80),title:String(x.title||"Saved chat").slice(0,55),updatedAt:String(x.updatedAt||""),history:x.history.filter(h=>h&&["user","model"].includes(h.role)&&typeof h.text==="string").slice(-30).map(h=>({role:h.role,text:h.text.slice(0,4000)}))}));\n      localStorage.setItem(chatsKey(),JSON.stringify(restoredChats));
       loadStudyData(); renderQuizHistory(); renderSavedChats(); memoryStatus.textContent="Backup restored on this device."; 
     }catch(e){memoryStatus.textContent="Restore failed: "+(e.message||"Invalid backup.");}finally{backupInput.value="";}
   });
