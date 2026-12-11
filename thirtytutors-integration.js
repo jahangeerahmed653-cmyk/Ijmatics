@@ -211,6 +211,7 @@
   async function sendQuestion(event) {
     if (event) event.preventDefault();
     if (busy) return;
+    if (liveStarting || liveSocket) { setStatus("Stop Live voice before sending a text question.",true); return; }
     const question = input.value.trim();
     if (!question) return;
     const user = typeof signedInUser !== "undefined" ? signedInUser : null;
@@ -352,7 +353,7 @@
   async function generateQuiz(){
     const user=typeof signedInUser!=="undefined"?signedInUser:null;
     if(!user||user.emailVerified!==true){quizContent.textContent="Please sign in with a verified student account first.";return;}
-    if(busy){quizContent.textContent="Tutor is busy. Please wait.";return;}
+    if(busy||liveStarting||liveSocket){quizContent.textContent="Stop Live voice and wait for the tutor before starting a quiz.";return;}
     busy=true; quizGenerate.disabled=true; quizProgress.textContent="Generating…"; quizContent.textContent="Preparing five new MCQs. Please wait.";
     try{
       const token=await user.getIdToken();
@@ -373,7 +374,7 @@
   const liveTokenEndpoint="https://janaiworker-staging.jahangeerahmedu.workers.dev/student-live-token";
   let liveSocket=null, liveStream=null, liveAudioContext=null, liveMicSource=null, liveProcessor=null;
   let liveNextPlayTime=0, liveOutputSources=[], liveAssistantBubble=null, liveAssistantBody=null, liveAssistantText="";
-  let liveStopping=false;
+  let liveStopping=false, liveStarting=false;
   function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));return btoa(binary);}
   function downsamplePcm16(buffer,inputRate,outputRate){
     const ratio=inputRate/outputRate, length=Math.floor(buffer.length/ratio), pcm=new Int16Array(length);
@@ -416,15 +417,16 @@
     if(liveSocket){const socket=liveSocket;liveSocket=null;socket.onclose=null;socket.onerror=null;try{socket.close(1000,"Student stopped live tutor");}catch(_){}}
     if(liveAudioContext){const context=liveAudioContext;liveAudioContext=null;try{await context.close();}catch(_){}}
     liveStream=null;liveMicSource=null;liveProcessor=null;liveAssistantBubble=null;liveAssistantBody=null;liveAssistantText="";
-    liveStartButton.disabled=false;liveStopButton.disabled=true;setAvatarState("idle");setStatus("Live voice stopped.");liveStopping=false;
+    liveStartButton.disabled=false;liveStopButton.disabled=true;sendButton.disabled=false;micButton.disabled=false;resetButton.disabled=false;quizGenerate.disabled=false;setAvatarState("idle");setStatus("Live voice stopped.");liveStarting=false;liveStopping=false;
   }
   async function startLive(){
     const user=typeof signedInUser!=="undefined"?signedInUser:null;
     if(!user||user.emailVerified!==true){setStatus("Sign in with a verified student account first.",true);return;}
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.WebSocket){setStatus("Live voice needs a supported browser and microphone.",true);return;}
-    if(liveSocket||busy)return;
+    if(liveSocket||liveStarting||busy)return;
+    liveStarting=true;
     if(recognition)recognition.abort();stopSpeaking();
-    liveStartButton.disabled=true;liveStopButton.disabled=false;setAvatarState("thinking");setStatus("Requesting microphone permission…");
+    liveStartButton.disabled=true;liveStopButton.disabled=false;sendButton.disabled=true;micButton.disabled=true;resetButton.disabled=true;quizGenerate.disabled=true;setAvatarState("thinking");setStatus("Requesting microphone permission…");
     try{
       const AudioContextClass=window.AudioContext||window.webkitAudioContext;
       if(!AudioContextClass)throw new Error("Audio streaming is not supported by this browser.");
@@ -443,7 +445,7 @@
       liveSocket.onmessage=event=>{
         let packet;try{packet=JSON.parse(event.data);}catch(_){return;}
         if(packet.setupComplete){
-          setAvatarState("listening");setStatus("Live tutor connected. Speak naturally.");
+          liveStarting=false;setAvatarState("listening");setStatus("Live tutor connected. Speak naturally.");
           liveMicSource=liveAudioContext.createMediaStreamSource(liveStream);
           liveProcessor=liveAudioContext.createScriptProcessor(4096,1,1);
           liveProcessor.onaudioprocess=e=>{
@@ -492,7 +494,7 @@
   }
   function startListening(){
     if (!SpeechRecognition) { setStatus("Voice input unavailable. Please type your question.", true); return; }
-    if (busy) return;
+    if (busy || liveStarting || liveSocket) return;
     recognition = new SpeechRecognition(); recognition.lang = voiceLanguage.value;
     recognition.continuous = false; recognition.interimResults = true;
     recognition.onstart = () => { micButton.disabled = true; stopMicButton.disabled = false; setStatus("Listening…"); setAvatarState("listening"); };
