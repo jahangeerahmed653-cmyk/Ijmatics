@@ -156,7 +156,8 @@
       if(!data||data.app!=="Ijmatics MDCAT AI Tutor"||data.version!==1||data.uid!==currentUid())throw new Error("This backup does not belong to the signed-in account or is not supported.");
       if(typeof data.memory!=="string"||!Array.isArray(data.progress)||!Array.isArray(data.quizResults)||!Array.isArray(data.chats))throw new Error("Backup structure is invalid.");
       localStorage.setItem(memoryKey(),data.memory.slice(0,2500)); localStorage.setItem(progressKey(),JSON.stringify(data.progress.filter(x=>typeof x==="string").slice(0,200)));
-      localStorage.setItem("ijmTutorQuizResults_v1_"+currentUid(),JSON.stringify(data.quizResults.filter(x=>x&&typeof x==="object"&&Number.isFinite(Number(x.score))&&Number.isFinite(Number(x.total))).slice(0,30)));\n      localStorage.setItem(chatsKey(),JSON.stringify(data.chats.filter(x=>x&&typeof x.id==="string"&&Array.isArray(x.history)).slice(0,20)));
+      localStorage.setItem("ijmTutorQuizResults_v1_"+currentUid(),JSON.stringify(data.quizResults.filter(x=>x&&typeof x==="object"&&Number.isFinite(Number(x.score))&&Number.isFinite(Number(x.total))).slice(0,30)));
+      localStorage.setItem(chatsKey(),JSON.stringify(data.chats.filter(x=>x&&typeof x.id==="string"&&Array.isArray(x.history)).slice(0,20)));
       loadStudyData(); renderQuizHistory(); renderSavedChats(); memoryStatus.textContent="Backup restored on this device."; 
     }catch(e){memoryStatus.textContent="Restore failed: "+(e.message||"Invalid backup.");}finally{backupInput.value="";}
   });
