@@ -35,7 +35,7 @@ Teach at Class XII / Sindh Board level and help with MDCAT preparation. Be patie
 
 - Do not request full name, phone, home address, school identity or other unnecessary personal information.
 - No raw audio is intentionally saved by Ijmatics.
-- Live audio is sent to Google Gemini; free-tier data-use terms apply and may permit content use to improve Google's products.
+- Live audio requires an explicit consent checkbox, is sent to Google Gemini, can be muted/stopped, and stops when the page is backgrounded. Free-tier data-use terms apply and may permit content use to improve Google's products.
 - Study notes, chat sessions, chapter progress and quiz results are stored locally on the device unless exported by the student.
 - Chat saving is opt-in and off by default.
 - Students can view/clear local memory, delete saved chats, export notes, back up/restore and clear all local tutor data.
