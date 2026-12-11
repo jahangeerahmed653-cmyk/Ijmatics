@@ -47,7 +47,7 @@ A live Android student test has not yet been performed. Do not describe the feat
 ## Not implemented yet
 
 - Full-duplex Gemini Live speech-to-speech.
-- Full 3D talking avatar, phoneme-accurate lip-sync, ARKit blendshapes and expressive facial animation.
+- Full 3D talking avatar, phoneme-accurate lip-sync, ARKit blendshapes and expressive facial animation. The current 2D CSS avatar is a lightweight approximation.
 - Server-synced student memory across devices.
 - Server-synced quiz results, admin-visible analytics and integration with the LMS test manager.
 - Multiple student profiles and cross-device/cloud backup. Current export and backup are local-file based.
