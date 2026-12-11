@@ -37,6 +37,7 @@
     }
     frame.src = url + "/";
     frame.hidden = false;
+    frame.style.display = "block";
     status.textContent = "ThirtyTutors server load ho raha hai. Microphone permission sirf tutor use karte waqt dein.";
     status.className = "notice";
     openButton.hidden = true;
