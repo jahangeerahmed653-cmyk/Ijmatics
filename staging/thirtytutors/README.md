@@ -8,7 +8,8 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 - Text questions go to the staging Worker endpoint: `https://janaiworker-staging.jahangeerahmedu.workers.dev/student-tutor`.
 - The Worker validates the Firebase ID token and requires a verified email.
 - Gemini is called server-side; no Gemini key is exposed in browser JavaScript.
-- Browser voice input uses SpeechRecognition where supported. The student starts the microphone manually, reviews the transcript, then submits it.
+- Browser fallback voice input uses SpeechRecognition where supported. The student starts the microphone manually, reviews the transcript, then submits it.
+- Live voice mode uses the Gemini Live API over a WebSocket for bidirectional audio streaming. The staging Worker authenticates the Firebase student and issues a short-lived, single-use Gemini ephemeral token; the long-lived Gemini API key stays server-side. Live audio uses a 16 kHz PCM microphone stream and plays the model's native audio output.
 - Browser speech synthesis can read the tutor's latest answer aloud. A stop control is provided.
 - An original lightweight 2D CSS avatar animates distinct idle, listening, thinking and speaking states. Its mouth animation follows browser speech activity; it is not a 3D model, ARKit avatar or phoneme-accurate lip-sync.
 - Voice language options are Urdu, English and Sindhi; actual availability depends on the browser and installed speech services.
@@ -50,7 +51,7 @@ A live Android student test has not yet been performed. Do not describe the feat
 
 ## Not implemented yet
 
-- Full-duplex Gemini Live speech-to-speech.
+- Automatic Live session resumption after the WebSocket connection reaches its time limit; students can stop and start a new Live session.
 - Full 3D talking avatar, phoneme-accurate lip-sync, ARKit blendshapes and expressive facial animation. The current 2D CSS avatar is a lightweight approximation.
 - Server-synced student memory across devices.
 - Server-synced quiz results, admin-visible analytics and integration with the LMS test manager.
