@@ -553,6 +553,8 @@
   liveStartButton.addEventListener("click",startLive);
   liveStopButton.addEventListener("click",stopLive);
   liveMuteButton.addEventListener("click",()=>{if(!liveStream)return;liveMuted=!liveMuted;liveStream.getAudioTracks().forEach(track=>track.enabled=!liveMuted);liveMuteButton.textContent=liveMuted?"Unmute mic":"Mute mic";liveMuteButton.setAttribute("aria-pressed",String(liveMuted));setAvatarState(liveMuted?"idle":"listening");setStatus(liveMuted?"Microphone muted; no audio is sent.":"Microphone unmuted; Live tutor is listening.");});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){if(recognition)recognition.stop();if(liveStarting||liveSocket)stopLive();stopSpeaking();}});
+  window.addEventListener("pagehide",()=>{if(liveStream)liveStream.getTracks().forEach(track=>track.stop());if(liveSocket)try{liveSocket.close(1000,"Page hidden");}catch(_){}stopSpeaking();});
 
   const micButton = document.getElementById("ijm-tutor-mic");
   const stopMicButton = document.getElementById("ijm-tutor-stop-mic");
