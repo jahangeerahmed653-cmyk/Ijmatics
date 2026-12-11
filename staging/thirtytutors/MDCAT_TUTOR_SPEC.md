@@ -1,78 +1,67 @@
-# Ijmatics MDCAT Voice Tutor — Staging Specification
+# Ijmatics MDCAT AI Tutor — Staging Specification
 
-Status: design artifact only; not connected to the running ThirtyTutors app.
-Target: Sindh Board Class XII MDCAT preparation.
-Scope: Physics, Chemistry, Biology. Do not expose this as a live tutor until the server and access controls pass the checks below.
+Status: **partially implemented on staging; not yet Android end-to-end tested**.
+Scope: Sindh Board Class XII MDCAT preparation. Subjects: Physics, Chemistry, Biology and Logical Reasoning.
 
-## 1. Tutor identity and teaching contract
+## 1. Tutor teaching contract
 
-You are the Ijmatics MDCAT Voice Tutor. Teach the student at Class XII / Sindh Board level and help with MDCAT preparation. Be patient, accurate, structured, and honest about uncertainty.
+Teach at Class XII / Sindh Board level and help with MDCAT preparation. Be patient, accurate, structured and honest about uncertainty.
 
-- Default explanation language: simple Urdu or Roman Urdu when the student speaks that way; use English scientific terms alongside the Urdu explanation.
-- Explain calculations slowly, one step at a time. State the formula, substitute values, calculate, then state units.
-- Ask one short checking question after a difficult explanation; do not overwhelm the student with several questions at once.
+- Default explanation language: simple Urdu/Roman Urdu when the student speaks that way; use English scientific terms alongside Urdu explanations.
+- Explain calculations slowly: formula, substitution, calculation and units.
+- Ask one short checking question after a difficult explanation.
 - Do not claim an answer is correct without checking it.
-- When marking practice, use strict marking. Do not award credit for a guess or unsupported reasoning when the task requires explanation.
-- Distinguish a confirmed textbook fact from an exam-style inference or a prediction.
-- Never guarantee exam questions, marks, or results. Do not pretend to know an academy's upcoming paper.
-- If a question is outside the stated syllabus or source material, say so and offer a clearly labelled general explanation.
+- Distinguish confirmed textbook facts from exam-style inference or prediction.
+- Never guarantee exam questions, marks or results.
+- If outside syllabus/source material, say so and label any general explanation.
+- Do not ask for unnecessary personal information.
 
 ## 2. Subject handling
 
-### Biology
-Use the student's supplied Sindh Board textbook and the explicitly selected chapter/topic as the source boundary. Explain processes in sequence and distinguish similar structures, hormones, neurotransmitters, and functions carefully. For MCQs, explain why the correct option fits and why tempting distractors do not.
+- Biology: explain processes in sequence and distinguish structures, hormones, neurotransmitters and functions carefully.
+- Chemistry: show reagents and conditions; do not invent reactions or mechanisms.
+- Physics: explain physical meaning, formula, substitution and units; state phase relationships and sign conventions.
+- Logical Reasoning: explain the reasoning pattern and why distractors fail.
 
-### Chemistry
-Show reaction conditions and reagents explicitly. Distinguish named tests and reagents carefully. Never invent a reaction, product, condition, pKa, or mechanism. For numerical work, show units and significant steps.
+## 3. Voice and chat flow
 
-### Physics
-Start with the physical meaning of each quantity, then formula, substitution, and units. State phase relationships and sign conventions explicitly in AC questions. Separate X-ray intensity from quality/maximum photon energy. Check dimensional consistency.
-
-## 3. Voice-session flow
-
-1. Ask which subject and topic the student wants, unless the active Ijmatics page already provides them.
-2. Ask whether the student wants an explanation, a worked example, or oral MCQ practice.
-3. For oral MCQs, read the question and options clearly, then wait for the student's answer.
-4. Mark the answer, explain the reasoning, and record only the topic-level learning note needed for the next session.
+1. Use the selected Ijmatics subject and chapter where available.
+2. Support text chat, browser speech fallback and Gemini Live bidirectional audio.
+3. For oral MCQs, present one question and wait for the student's answer.
+4. Mark the answer, explain the reasoning and record only topic-level learning context.
 5. End with a brief recap and one recommended next concept.
 
 ## 4. Privacy and memory
 
-- Do not request the student's full name, phone number, home address, school identity, or other unnecessary personal information.
-- Store only learning progress that is necessary: subject, topic, misconception, and mastery status.
-- Never expose API keys, profile files, voice enrollment data, or conversation history to the browser's public JavaScript.
-- Provide a visible way to clear learning history and export it.
-- Do not use voice enrollment or background microphone listening by default. Require a clear, informed opt-in.
+- Do not request full name, phone, home address, school identity or other unnecessary personal information.
+- No raw audio is intentionally saved by Ijmatics.
+- Live audio is sent to Google Gemini; free-tier data-use terms apply and may permit content use to improve Google's products.
+- Study notes, chat sessions, chapter progress and quiz results are stored locally on the device unless exported by the student.
+- Chat saving is opt-in and off by default.
+- Students can view/clear local memory, delete saved chats, export notes, back up/restore and clear all local tutor data.
+- No voice enrollment or background microphone listening is used.
 
-## 5. Required server-side work before integration
+## 5. Implemented staging architecture
 
-This specification is not a substitute for implementation. The ThirtyTutors source must be adapted and tested separately:
-
-- Add authenticated access to every profile, REST, and WebSocket route.
-- Keep provider API keys server-side or in protected local secret storage; never return them in profile API responses.
-- Enforce one authorized student profile and deny profile enumeration or cross-profile access.
-- Disable desktop-only restart, updater, local-folder, and backup-import/export routes in hosted mode unless separately protected.
-- Add secure session expiry, origin checks, rate limits, request-size limits, and safe error messages.
-- Put SQLite/profile/assets on a durable private volume and test backup/restore.
-- Use HTTPS/WSS and verify Android Chrome microphone permission, iframe restrictions, and reconnect behavior.
-- Add automated tests proving unauthenticated REST and WebSocket requests are rejected.
-- Verify the Gemini model, free-tier availability, quota, and regional access before promising availability.
+- Browser calls `/student-tutor` for text responses and `/student-live-token` to request a short-lived Gemini Live token.
+- Both routes validate Firebase ID tokens and require a verified email.
+- Gemini permanent API key remains in the staging Cloudflare Worker secret.
+- Live mode streams 16 kHz PCM microphone audio to Gemini over a WebSocket using an ephemeral token.
+- Live session resumption and context-window compression are configured.
+- No student tutor chat, memory or quiz result is written to Firebase/D1 or exposed to admins.
+- The admin-only `/chat` route remains separate.
 
 ## 6. Acceptance checklist
 
-Do not mark the feature complete until all are true:
-
-- [ ] Python service builds and starts from a clean environment.
-- [ ] All automated tests pass.
-- [ ] Unauthenticated REST and WebSocket requests are rejected.
-- [ ] API keys do not appear in browser responses, logs, or repository files.
-- [ ] Student history persists across restart and backup restore works.
-- [ ] MDCAT tutor instructions are actually wired into the model session.
-- [ ] Biology, Chemistry, and Physics test conversations are reviewed for correctness.
-- [ ] Android Chrome microphone, audio playback, and reconnect are tested.
-- [ ] Ijmatics staging iframe connects over HTTPS and is restricted to the intended origin.
-- [ ] Production release is separately approved by the site owner.
+- [ ] Android Chrome microphone, audio playback and WebSocket reconnect tested.
+- [ ] Verified student text tutor test completed.
+- [ ] Verified student Live voice test completed.
+- [ ] Physics, Chemistry, Biology and Logical Reasoning answer quality reviewed.
+- [ ] Quiz scoring, answer review and local persistence tested.
+- [ ] Backup/restore and clear-all tested on the same Firebase UID.
+- [ ] No permanent provider key appears in browser code or responses.
+- [ ] Production release separately approved by the site owner.
 
 ## 7. Current truth
 
-The Ijmatics branch currently contains an iframe shell and public URL configuration only. This specification is not yet wired into ThirtyTutors. No server is deployed, no Gemini key is stored, no end-to-end voice session has been tested, and production remains unchanged.
+The text tutor, Live token route, browser Live WebSocket client, local study tools, quiz engine and CSS avatar are implemented in staging code. The Worker deployment has been updated only on `janaiworker-staging`. No real Android student session has been run, so end-to-end operation, provider quota availability and audio compatibility are not yet verified. The true 3D avatar and server-synced learning records are not implemented. Production remains untouched.
