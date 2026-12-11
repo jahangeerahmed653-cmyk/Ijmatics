@@ -73,7 +73,7 @@
     ' <form id="ijm-tutor-compose">',
     '  <label for="ijm-tutor-input" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px">Your question</label>',
     '  <textarea id="ijm-tutor-input" maxlength="4000" placeholder="Example: Explain capacitive reactance in easy Urdu with one example…"></textarea>',
-    '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><label for="ijm-voice-language">Voice language</label><select id="ijm-voice-language"><option value="ur-PK">Urdu</option><option value="en-US">English</option><option value="sd-PK">Sindhi (if supported)</option></select></div>',
+    '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><label for="ijm-voice-language">Voice language</label><select id="ijm-voice-language"><option value="ur-PK">Urdu</option><option value="en-US">English</option><option value="sd-PK">Sindhi (if supported)</option></select><label for="ijm-live-voice">Live tutor voice</label><select id="ijm-live-voice"><option>Aoede</option><option>Charon</option><option>Fenrir</option><option>Kore</option><option>Leda</option><option>Orus</option><option>Puck</option><option>Zephyr</option></select></div>',
 '  <div id="ijm-tutor-actions"><button class="btn" id="ijm-tutor-send" type="submit">Ask tutor</button><button class="btn btn-secondary" id="ijm-tutor-mic" type="button">Speak question</button><button class="btn btn-secondary" id="ijm-tutor-stop-mic" type="button" disabled>Stop mic</button><button class="btn btn-secondary" id="ijm-tutor-stop-speech" type="button">Stop voice</button><button class="btn btn-secondary" id="ijm-tutor-reset" type="button">New chat</button><span id="ijm-tutor-status" aria-live="polite">Ready.</span></div>',
 '  <p style="font-size:11px;color:var(--muted);margin:8px 0 0">Browser speech services may process audio outside Ijmatics. Microphone starts only when you tap Speak question.</p>',
     ' </form>',
@@ -473,7 +473,7 @@
     const socket=new WebSocket(wsUrl);liveSocket=socket;
     socket.onopen=()=>{
       if(liveSocket!==socket)return;
-      socket.send(JSON.stringify({setup:{model:"models/"+liveModelName,responseModalities:["AUDIO"],sessionResumption:resumeHandle?{handle:resumeHandle}:{},inputAudioTranscription:{},outputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}}}}));
+      socket.send(JSON.stringify({setup:{model:"models/"+liveModelName,responseModalities:["AUDIO"],sessionResumption:resumeHandle?{handle:resumeHandle}:{},inputAudioTranscription:{},outputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}},speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:document.getElementById("ijm-live-voice").value}}}}}));
     };
     socket.onmessage=event=>{
       let packet;try{packet=JSON.parse(event.data);}catch(_){return;}
@@ -532,7 +532,7 @@
       liveAudioContext=new AudioContextClass();await liveAudioContext.resume();if(attempt!==liveAttempt)return;
       liveStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(attempt!==liveAttempt){liveStream.getTracks().forEach(track=>track.stop());liveStream=null;return;}
       const idToken=await user.getIdToken();
-      const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,language:voiceLanguage.value,studyMemory:String(readLocal(memoryKey(),"")||"").slice(0,2500),history:history.slice(-8).map(item=>({role:item.role,text:String(item.text||"").slice(0,700)}))}),credentials:"omit"});
+      const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,language:voiceLanguage.value,voiceName:document.getElementById("ijm-live-voice").value,studyMemory:String(readLocal(memoryKey(),"")||"").slice(0,2500),history:history.slice(-8).map(item=>({role:item.role,text:String(item.text||"").slice(0,700)}))}),credentials:"omit"});
       const tokenData=await response.json().catch(()=>({}));
       if(attempt!==liveAttempt)return;
       if(!response.ok||!tokenData.token)throw new Error(tokenData.error||"Could not start Live voice ("+response.status+").");
