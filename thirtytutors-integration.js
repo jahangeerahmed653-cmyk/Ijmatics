@@ -162,7 +162,8 @@
       if(typeof data.memory!=="string"||!Array.isArray(data.progress)||!Array.isArray(data.quizResults))throw new Error("Backup structure is invalid.");
       localStorage.setItem(memoryKey(),data.memory.slice(0,2500)); localStorage.setItem(progressKey(),JSON.stringify(data.progress.filter(x=>typeof x==="string").slice(0,200)));
       localStorage.setItem("ijmTutorQuizResults_v1_"+currentUid(),JSON.stringify(data.quizResults.filter(x=>x&&typeof x==="object"&&Number.isFinite(Number(x.score))&&Number.isFinite(Number(x.total))).slice(0,30)));
-      const restoredChats=(Array.isArray(data.chats)?data.chats:[]).filter(x=>x&&typeof x.id==="string"&&Array.isArray(x.history)).slice(0,20).map(x=>({id:x.id.slice(0,80),title:String(x.title||"Saved chat").slice(0,55),updatedAt:String(x.updatedAt||""),history:x.history.filter(h=>h&&["user","model"].includes(h.role)&&typeof h.text==="string").slice(-30).map(h=>({role:h.role,text:h.text.slice(0,4000)}))}));\n      localStorage.setItem(chatsKey(),JSON.stringify(restoredChats));
+      const restoredChats=(Array.isArray(data.chats)?data.chats:[]).filter(x=>x&&typeof x.id==="string"&&Array.isArray(x.history)).slice(0,20).map(x=>({id:x.id.slice(0,80),title:String(x.title||"Saved chat").slice(0,55),updatedAt:String(x.updatedAt||""),history:x.history.filter(h=>h&&["user","model"].includes(h.role)&&typeof h.text==="string").slice(-30).map(h=>({role:h.role,text:h.text.slice(0,4000)}))}));
+      localStorage.setItem(chatsKey(),JSON.stringify(restoredChats));
       loadStudyData(); renderQuizHistory(); renderSavedChats(); memoryStatus.textContent="Backup restored on this device."; 
     }catch(e){memoryStatus.textContent="Restore failed: "+(e.message||"Invalid backup.");}finally{backupInput.value="";}
   });
