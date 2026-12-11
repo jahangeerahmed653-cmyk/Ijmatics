@@ -39,8 +39,8 @@ The Worker staging origin allowlist includes the staging site origin. Do not add
 
 1. Open the staging website and sign in with a verified student account.
 2. Open **MDCAT AI Tutor**, select a subject and chapter, and send a text question.
-3. Test Speak question, transcript review, and Stop mic on Android Chrome.
-4. Test spoken reply and Stop voice.
+3. Test Live voice mode on Android Chrome: grant microphone permission, speak, hear the native audio response, then stop the session.
+4. Test fallback Speak question, transcript review, spoken reply and Stop voice.
 5. Save a short study memory, reload the page, and confirm it remains on that device.
 6. Mark a chapter revised, reload, and confirm the count remains.
 7. Generate an interactive 5-MCQ quiz, answer all questions, and confirm scoring and recent-results history.
@@ -51,7 +51,7 @@ A live Android student test has not yet been performed. Do not describe the feat
 
 ## Not implemented yet
 
-- Automatic Live session resumption after the WebSocket connection reaches its time limit; students can stop and start a new Live session.
+- Automatic Live session resumption after the WebSocket connection reaches its time limit; students can stop and start a new Live session. Each Live session currently has a limited duration.
 - Full 3D talking avatar, phoneme-accurate lip-sync, ARKit blendshapes and expressive facial animation. The current 2D CSS avatar is a lightweight approximation.
 - Server-synced student memory across devices.
 - Server-synced quiz results, admin-visible analytics and integration with the LMS test manager.
