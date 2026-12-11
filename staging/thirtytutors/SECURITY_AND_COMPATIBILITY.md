@@ -24,6 +24,8 @@ The upstream README lists Windows and macOS as supported, says Linux likely work
 
 ## Hosting findings
 
+Official Render references: [Free instance limitations](https://render.com/docs/free), [WebSocket support and web-service behavior](https://render.com/docs/web-services), and [persistent disks](https://render.com/docs/disks).
+
 - Static Netlify hosting cannot run this Python/FastAPI process.
 - Render's free service sleeps after 15 minutes idle, has no persistent disk on the free tier, and loses local files on spin-down. This conflicts with the app's local data and downloaded assets.
 - The upstream first-run asset download is approximately 455 MB. Its Python dependencies include PyTorch, librosa, NumPy, SciPy, and pywebview; a small free web container should not be assumed to support this comfortably.
