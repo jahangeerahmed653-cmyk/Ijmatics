@@ -11,6 +11,7 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 - Browser fallback voice input uses SpeechRecognition where supported. The student starts the microphone manually, reviews the transcript, then submits it.
 - Live voice mode uses the Gemini Live API over a WebSocket for bidirectional audio streaming. The staging Worker authenticates the Firebase student and issues a short-lived, single-use Gemini ephemeral token; the long-lived Gemini API key stays server-side. Live audio uses a 16 kHz PCM microphone stream and plays the model's native audio output. Session resumption handles are retained in memory and used to reconnect when the service closes a WebSocket, within the ephemeral token's validity window.
 - Browser speech synthesis can read the tutor's latest answer aloud. A stop control is provided.
+- Live mode has explicit mute/unmute controls and automatically stops microphone capture and speech when the page is backgrounded or hidden. Reduced-motion preferences are respected.
 - An original CSS avatar animates idle, listening, thinking and speaking states. Its mouth responds to Live audio amplitude; fallback browser speech uses a simple speaking animation. It is not a full 3D model or ARKit/phoneme-accurate avatar.
 - Voice language options are Urdu, English and Sindhi; actual availability depends on the browser and installed speech services. Live mode also offers eight selectable prebuilt voice names; the provider may not apply every selection consistently.
 - The browser may process speech outside Ijmatics. Voice input is not continuously active.
@@ -39,7 +40,7 @@ The Worker staging origin allowlist includes the staging site origin. Do not add
 
 1. Open the staging website and sign in with a verified student account.
 2. Open **MDCAT AI Tutor**, select a subject and chapter, and send a text question.
-3. Test Live voice mode on Android Chrome: grant microphone permission, speak, hear the native audio response, then stop the session.
+3. Test Live voice mode on Android Chrome: grant microphone permission, speak, hear the native audio response, mute/unmute, then stop the session. Background the page and confirm the mic stops.
 4. Test fallback Speak question, transcript review, spoken reply and Stop voice.
 5. Save a short study memory, reload the page, and confirm it remains on that device.
 6. Mark a chapter revised, reload, and confirm the count remains.
