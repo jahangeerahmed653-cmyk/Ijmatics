@@ -334,7 +334,8 @@
     if(qs.length!==5) throw new Error("AI did not return exactly five questions. Please generate again.");
     return qs.map((q,i)=>{
       const options=Array.isArray(q.options)?q.options.map(x=>String(x)):[];
-      const answer=Number(q.answer);
+      const rawAnswer=String(q.answer).trim().toUpperCase();
+      const answer=/^[A-D]$/.test(rawAnswer)?"ABCD".indexOf(rawAnswer):Number(rawAnswer);
       if(!q.question||options.length!==4||!Number.isInteger(answer)||answer<0||answer>3) throw new Error("Question "+(i+1)+" has an invalid format. Please generate again.");
       return {question:String(q.question),options,answer,explanation:String(q.explanation||"")};
     });
