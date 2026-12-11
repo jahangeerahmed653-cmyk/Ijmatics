@@ -401,7 +401,7 @@
   const liveTokenEndpoint="https://janaiworker-staging.jahangeerahmedu.workers.dev/student-live-token";
   let liveSocket=null, liveStream=null, liveAudioContext=null, liveMicSource=null, liveProcessor=null;
   let liveNextPlayTime=0, liveOutputSources=[], liveAssistantBubble=null, liveAssistantBody=null, liveAssistantText="";
-  let liveStopping=false, liveStarting=false;
+  let liveStopping=false, liveStarting=false, liveEphemeralToken="", liveModelName="gemini-3.8-live", liveTokenExpiry=0, liveResumptionHandle="", liveResumeCount=0, liveResumeTimer=null;
   function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));return btoa(binary);}
   function downsamplePcm16(buffer,inputRate,outputRate){
     const ratio=inputRate/outputRate, length=Math.floor(buffer.length/ratio), pcm=new Int16Array(length);
@@ -442,9 +442,61 @@
     if(liveStream)liveStream.getTracks().forEach(track=>track.stop());
     stopLiveAudioOutput();
     if(liveSocket){const socket=liveSocket;liveSocket=null;socket.onclose=null;socket.onerror=null;try{socket.close(1000,"Student stopped live tutor");}catch(_){}}
+    if(liveResumeTimer){clearTimeout(liveResumeTimer);liveResumeTimer=null;}
     if(liveAudioContext){const context=liveAudioContext;liveAudioContext=null;try{await context.close();}catch(_){}}
-    liveStream=null;liveMicSource=null;liveProcessor=null;liveAssistantBubble=null;liveAssistantBody=null;liveAssistantText="";
+    liveStream=null;liveMicSource=null;liveProcessor=null;liveAssistantBubble=null;liveAssistantBody=null;liveAssistantText="";liveEphemeralToken="";liveResumptionHandle="";liveTokenExpiry=0;liveResumeCount=0;
     liveStartButton.disabled=false;liveStopButton.disabled=true;sendButton.disabled=false;micButton.disabled=false;resetButton.disabled=false;quizGenerate.disabled=false;setAvatarState("idle");setStatus("Live voice stopped.");liveStarting=false;liveStopping=false;
+  }
+  function connectLiveSocket(resumeHandle){
+    if(!liveEphemeralToken||!liveAudioContext||liveStopping)return;
+    const wsUrl="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(liveEphemeralToken);
+    const socket=new WebSocket(wsUrl);liveSocket=socket;
+    socket.onopen=()=>{
+      if(liveSocket!==socket)return;
+      socket.send(JSON.stringify({setup:{model:"models/"+liveModelName,responseModalities:["AUDIO"],sessionResumption:resumeHandle?{handle:resumeHandle}:{},inputAudioTranscription:{},outputAudioTranscription:{}}}));
+    };
+    socket.onmessage=event=>{
+      let packet;try{packet=JSON.parse(event.data);}catch(_){return;}
+      if(packet.sessionResumptionUpdate&&packet.sessionResumptionUpdate.resumable&&packet.sessionResumptionUpdate.newHandle)liveResumptionHandle=packet.sessionResumptionUpdate.newHandle;
+      if(packet.goAway){setStatus("Live session is reconnecting to keep the lesson active…");}
+      if(packet.setupComplete){
+        liveStarting=false;setAvatarState("listening");setStatus(resumeHandle?"Live lesson resumed. Continue speaking.":"Live tutor connected. Speak naturally.");
+        if(!liveMicSource){
+          liveMicSource=liveAudioContext.createMediaStreamSource(liveStream);
+          liveProcessor=liveAudioContext.createScriptProcessor(4096,1,1);
+          liveProcessor.onaudioprocess=e=>{
+            if(!liveSocket||liveSocket.readyState!==WebSocket.OPEN)return;
+            const pcm=downsamplePcm16(e.inputBuffer.getChannelData(0),liveAudioContext.sampleRate,16000);
+            if(!pcm.length)return;
+            liveSocket.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:bytesToBase64(new Uint8Array(pcm.buffer))}}}));
+          };
+          liveMicSource.connect(liveProcessor);liveProcessor.connect(liveAudioContext.destination);
+        }
+      }
+      const content=packet.serverContent;
+      if(content){
+        if(content.inputTranscription&&content.inputTranscription.text)appendLiveTranscript("user",content.inputTranscription.text);
+        if(content.outputTranscription&&content.outputTranscription.text)appendLiveTranscript("model",content.outputTranscription.text);
+        if(content.modelTurn&&Array.isArray(content.modelTurn.parts))content.modelTurn.parts.forEach(part=>{if(part.inlineData&&part.inlineData.data)playLivePcm(part.inlineData.data,part.inlineData.mimeType);});
+        if(content.interrupted)stopLiveAudioOutput();
+        if(content.turnComplete)finishLiveTurn();
+      }
+    };
+    socket.onerror=()=>{if(!liveStopping)setStatus("Live connection issue. Trying to recover…",true);};
+    socket.onclose=event=>{
+      if(liveSocket!==socket||liveStopping)return;
+      liveSocket=null;
+      const canResume=!!liveResumptionHandle&&Date.now()<liveTokenExpiry&&liveResumeCount<2;
+      if(canResume){
+        liveResumeCount++;liveNextPlayTime=liveAudioContext?liveAudioContext.currentTime:0;
+        setStatus("Reconnecting Live lesson ("+liveResumeCount+"/2)…");
+        if(liveResumeTimer)clearTimeout(liveResumeTimer);
+        liveResumeTimer=setTimeout(()=>{liveResumeTimer=null;if(!liveStopping)connectLiveSocket(liveResumptionHandle);},350);
+      }else{
+        setStatus("Live session ended ("+event.code+"). Start a new session to continue.",true);
+        stopLive();
+      }
+    };
   }
   async function startLive(){
     const user=typeof signedInUser!=="undefined"?signedInUser:null;
@@ -463,37 +515,8 @@
       const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,language:voiceLanguage.value}),credentials:"omit"});
       const tokenData=await response.json().catch(()=>({}));
       if(!response.ok||!tokenData.token)throw new Error(tokenData.error||"Could not start Live voice ("+response.status+").");
-      const wsUrl="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(tokenData.token);
-      liveSocket=new WebSocket(wsUrl);
-      liveSocket.onopen=()=>{
-        if(!liveSocket)return;
-        liveSocket.send(JSON.stringify({setup:{model:"models/"+tokenData.model,responseModalities:["AUDIO"],sessionResumption:{},inputAudioTranscription:{},outputAudioTranscription:{}}}));
-      };
-      liveSocket.onmessage=event=>{
-        let packet;try{packet=JSON.parse(event.data);}catch(_){return;}
-        if(packet.setupComplete){
-          liveStarting=false;setAvatarState("listening");setStatus("Live tutor connected. Speak naturally.");
-          liveMicSource=liveAudioContext.createMediaStreamSource(liveStream);
-          liveProcessor=liveAudioContext.createScriptProcessor(4096,1,1);
-          liveProcessor.onaudioprocess=e=>{
-            if(!liveSocket||liveSocket.readyState!==WebSocket.OPEN)return;
-            const pcm=downsamplePcm16(e.inputBuffer.getChannelData(0),liveAudioContext.sampleRate,16000);
-            if(!pcm.length)return;
-            liveSocket.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:bytesToBase64(new Uint8Array(pcm.buffer))}}}));
-          };
-          liveMicSource.connect(liveProcessor);liveProcessor.connect(liveAudioContext.destination);
-        }
-        const content=packet.serverContent;
-        if(content){
-          if(content.inputTranscription&&content.inputTranscription.text)appendLiveTranscript("user",content.inputTranscription.text);
-          if(content.outputTranscription&&content.outputTranscription.text)appendLiveTranscript("model",content.outputTranscription.text);
-          if(content.modelTurn&&Array.isArray(content.modelTurn.parts))content.modelTurn.parts.forEach(part=>{if(part.inlineData&&part.inlineData.data)playLivePcm(part.inlineData.data,part.inlineData.mimeType);});
-          if(content.interrupted)stopLiveAudioOutput();
-          if(content.turnComplete)finishLiveTurn();
-        }
-      };
-      liveSocket.onerror=()=>{if(!liveStopping)setStatus("Live connection error. Try again or use text tutor.",true);};
-      liveSocket.onclose=event=>{if(!liveStopping){setStatus("Live session ended ("+event.code+"). You can reconnect.",true);stopLive();}};
+      liveEphemeralToken=tokenData.token;liveModelName=tokenData.model;liveTokenExpiry=Date.parse(tokenData.expiresAt)||Date.now()+15*60*1000;liveResumptionHandle="";liveResumeCount=0;
+      connectLiveSocket("");
     }catch(error){await stopLive();setStatus("Live voice could not start: "+(error.message||"Please try again."),true);}
   }
   liveStartButton.addEventListener("click",startLive);
