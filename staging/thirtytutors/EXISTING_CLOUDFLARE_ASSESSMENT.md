@@ -5,18 +5,31 @@ Worker: `janaiworker-staging`
 Repository branch: `ai-tutor-reliability-staging`
 This is a read-only assessment. No Worker, secret, route, domain, or production resource was changed.
 
-## What is already deployed
+## Confirmed deployed configuration
 
-Cloudflare confirms that `janaiworker-staging` is deployed and has a Workers AI binding. Its workers.dev hostname is `janaiworker-staging.jahangeerahmedu.workers.dev`. The deployed architecture scan did not report a custom domain or route for this Worker.
+Cloudflare's live architecture inspection confirms the Worker is deployed on its workers.dev hostname and has a Workers AI binding. No custom domain or route was reported in the inspected configuration.
 
-The downloaded source identifies it as the Irmatics full-site AI backend. It declares a Gemini text model default (`gemini-3.8-flash`), requires a private `GEMINI_API_KEY` secret, authenticates Firebase ID tokens for its admin workflow, and calls the separate `ijmatics-db-staging` D1 adapter for staging data operations.
+A read-only settings inspection confirms these bindings exist:
+- `AI` (Workers AI binding)
+- `GEMINI_API_KEY` (secret binding; value was not read)
+- `GEMINI_MODEL` (plain-text model setting)
+- `FIREBASE_WEB_API_KEY`, `FIREBASE_PROJECT_ID`, `ADMIN_EMAIL` and site-origin settings
+- B2 storage configuration, including secret bindings
+
+The secret values were not retrieved, displayed, or changed.
 
 ## What this means for the tutor
 
-This is a useful existing staging backend for a future **text-based MDCAT tutor** if its current routes and access controls are deliberately extended and tested. It is not the ThirtyTutors Python/FastAPI server, and the presence of a Workers AI binding does not prove Gemini Live audio/WebSocket support.
+The existing Worker has AI-related configuration that may be reusable for a native Ijmatics MDCAT text tutor. The settings alone do not prove which routes are implemented, whether the Gemini secret is currently valid, whether a voice/WebSocket endpoint exists, or whether the current UI sends the required authentication and request format.
 
-Do not point the ThirtyTutors iframe at this Worker. Do not reuse its Gemini secret as a browser-side key. Do not change its deployed source until the complete source, routes, authentication, request format, and compatibility requirements have been reviewed.
+The Worker source identifies it as the Irmatics full-site AI backend, declares a Gemini text model default, authenticates Firebase ID tokens for its admin workflow, and uses the separate `ijmatics-db-staging` D1 adapter for staging data operations.
+
+It is not the ThirtyTutors Python/FastAPI server. Do not point the ThirtyTutors iframe at this Worker without a verified compatible API. Do not expose any secret to browser code.
 
 ## Safe implementation decision
 
-Prefer a native Ijmatics tutor endpoint on a dedicated staging Worker route for text tutoring, or a separately hardened Python service for ThirtyTutors voice/avatar features. Keep the two systems isolated until an explicit, tested integration is ready. The existing staging worker and production site remain unchanged.
+The best next step is to inspect the exact deployed Worker request handlers and the Ijmatics tutor page together, then add a dedicated authenticated MDCAT tutor route in a separate staging deployment. Keep ThirtyTutors voice/avatar hosting separate unless its Python app can be safely adapted and hosted with durable private storage.
+
+## Current truth
+
+No new tutor route has been deployed and no end-to-end chat or voice test has been run. The existing staging Worker and production site remain unchanged. This file records verified configuration only, not a completed integration.
