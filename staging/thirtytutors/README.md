@@ -2,47 +2,51 @@
 
 ## Current implementation
 
-The original ThirtyTutors service is **not being deployed**. It is a separate Python/FastAPI voice app and needs hosting plus persistent storage. That would violate the user's zero-cost requirement.
+This is an original Ijmatics implementation inspired by publicly documented study-tutor features. The ThirtyTutors application itself is not being deployed or copied.
 
-The staging branch now uses a lightweight, text-only MDCAT tutor inside Ijmatics:
-
-- The existing **AI Voice Tutor** page is replaced at runtime by **MDCAT AI Tutor**.
-- The student selects Physics, Chemistry, Biology or Logical Reasoning and an existing chapter.
-- The frontend sends the question and short in-memory conversation context to the staging Worker endpoint:
-  `https://janaiworker-staging.jahangeerahmedu.workers.dev/student-tutor`
-- The Worker verifies the Firebase ID token through Firebase Identity Toolkit and requires a verified email.
-- Gemini is called server-side using the existing staging Worker secret. No Gemini key is exposed in browser JavaScript.
-- The route has no tool declarations and cannot create or modify website records.
-- The chat is held only in page memory. It is not written to Firebase or local storage.
-- The existing admin-only `/chat` route remains separate and unchanged.
+- The student selects Physics, Chemistry, Biology or Logical Reasoning and a chapter.
+- Text questions go to the staging Worker endpoint: `https://janaiworker-staging.jahangeerahmedu.workers.dev/student-tutor`.
+- The Worker validates the Firebase ID token and requires a verified email.
+- Gemini is called server-side; no Gemini key is exposed in browser JavaScript.
+- Browser voice input uses SpeechRecognition where supported. The student starts the microphone manually, reviews the transcript, then submits it.
+- Browser speech synthesis can read the tutor's latest answer aloud. A stop control is provided.
+- Voice language options are Urdu, English and Sindhi; actual availability depends on the browser and installed speech services.
+- The browser may process speech outside Ijmatics. Voice input is not continuously active.
+- Study memory and revised-chapter progress are stored in browser local storage, keyed to the signed-in Firebase UID. They are device-local and do not sync to other devices or the server.
+- Saved study memory is included as limited conversation context in later tutor requests. The student can view and clear it.
+- The 5-MCQ practice control starts a guided quiz conversation with the tutor. It is not yet a separate scored quiz engine or saved test result.
+- The student chat is not written to Firebase or server-side persistent storage.
+- The staging tutor endpoint does not expose admin tools or modify website records. The existing admin-only `/chat` route remains separate.
 
 ## Zero-cost conditions
 
-- No Render service, paid plan, persistent disk purchase, subscription or payment is required for this text tutor.
-- Gemini free-tier availability and quotas are controlled by Google and can change. This is not unlimited usage.
-- Cloudflare Worker usage and account limits still apply. Check the account dashboard if usage grows.
-- Do not add a paid service or enable billing for this project without explicit approval.
+- No Render service, paid hosting plan, subscription or payment is required for this implementation.
+- Gemini free-tier availability and quotas are controlled by Google and can change. Usage is not unlimited.
+- Cloudflare Worker free-tier limits also apply.
+- Do not add paid services or enable billing without explicit approval.
 
 ## Staging and production boundary
 
-All website code changes are on `ai-tutor-reliability-staging`. The Worker endpoint is `janaiworker-staging`. The production Ijmatics website and production Worker must not be changed as part of this work.
+All website code changes are on `ai-tutor-reliability-staging`. The Worker endpoint is `janaiworker-staging`. Production Ijmatics and its production Worker must not be changed as part of this work.
 
-The Worker staging origin allowlist currently includes:
-`https://ijmatics-staging.geminilaunch.org`
+The Worker staging origin allowlist includes the staging site origin. Do not add the production domain to the allowlist.
 
-## Student use
+## Student test checklist
 
-1. Open the staging Ijmatics website and sign in with a verified student account.
-2. Choose **MDCAT AI Tutor** in the sidebar.
-3. Select a subject and chapter.
-4. Ask a question in Urdu, Roman Urdu or English.
-5. Use **Clear chat** to reset the in-memory conversation.
+1. Open the staging website and sign in with a verified student account.
+2. Open **MDCAT AI Tutor**, select a subject and chapter, and send a text question.
+3. Test Speak question, transcript review, and Stop mic on Android Chrome.
+4. Test spoken reply and Stop voice.
+5. Save a short study memory, reload the page, and confirm it remains on that device.
+6. Mark a chapter revised, reload, and confirm the count remains.
+7. Start the guided 5-MCQ practice prompt.
 
-If the browser reports an origin error, confirm the staging page is served from the configured staging origin. Do not add the production domain to the allowlist.
+A live Android student test has not yet been performed. Do not describe the feature as fully end-to-end tested until this checklist is completed.
 
-## Limitations
+## Not implemented yet
 
-- Text only: no voice input, speech playback, avatar or live audio.
-- The tutor is not ThirtyTutors; it is a small MDCAT-focused interface backed by the existing Gemini Worker secret.
-- The conversation is not saved or synced across devices.
-- A real end-to-end student test still requires opening the staging site with a verified student account and sending a test question. Do not claim that test has passed until performed.
+- Full-duplex Gemini Live speech-to-speech.
+- Talking 3D avatar, lip-sync and animated facial expressions.
+- Server-synced student memory across devices.
+- Dedicated interactive quiz engine with automatic scoring and saved results.
+- Multiple student profiles, downloadable notes and backup/restore.
