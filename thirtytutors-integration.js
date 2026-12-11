@@ -155,7 +155,9 @@
     const data={app:"Ijmatics MDCAT AI Tutor",version:1,uid:currentUid(),createdAt:new Date().toISOString(),memory:readLocal(memoryKey(),""),progress:readLocal(progressKey(),[]),quizResults:readLocal("ijmTutorQuizResults_v1_"+currentUid(),[]),chats:readChats()} ;
     const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="ijmatics-tutor-backup.json"; a.click(); URL.revokeObjectURL(url); memoryStatus.textContent="Backup file prepared. Keep it private."; });
   document.getElementById("ijm-data-clear").addEventListener("click",()=>{
+    if(busy){memoryStatus.textContent="Wait for the tutor response to finish before clearing data.";return;}
     if(!window.confirm("Clear study memory, chapter progress, quiz results and saved chats from this device?"))return;
+    if(liveStarting||liveSocket)stopLive();stopSpeaking();activeQuiz=null;quizProgress.textContent="Not started";quizContent.replaceChildren();
     try{
       localStorage.removeItem(memoryKey());localStorage.removeItem(progressKey());localStorage.removeItem(quizResultsKey());localStorage.removeItem(chatsKey());localStorage.removeItem("ijmTutorSaveChats_v1_"+currentUid());
       memoryBox.value="";chatSaveToggle.checked=false;history=[];currentChatId="chat-"+Date.now();progressCount.textContent="0 chapters revised";renderQuizHistory();renderSavedChats();messages.replaceChildren();addMessage("model","Your local tutor data was cleared. Start a new study session whenever you are ready.");memoryStatus.textContent="All local tutor data cleared from this device.";
