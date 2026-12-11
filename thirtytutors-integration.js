@@ -46,6 +46,7 @@
     ' <p style="font-size:11px;color:var(--muted);margin:6px 0">Saved on this device only (not synced to the cloud). Add a short note you want the tutor to remember.</p>',
     ' <textarea id="ijm-memory-notes" maxlength="2500" placeholder="Example: I understand AC resonance, but need more practice with impedance…" style="width:100%;min-height:65px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text);font:inherit"></textarea>',
     ' <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" id="ijm-memory-save" type="button">Save study memory</button><button class="btn btn-secondary" id="ijm-memory-clear" type="button">Clear memory</button><button class="btn btn-secondary" id="ijm-mark-revised" type="button">Mark chapter revised</button><button class="btn btn-secondary" id="ijm-quiz-start" type="button">Start 5 MCQ practice</button></div>',
+    ' <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" id="ijm-notes-export" type="button">Export study notes</button><button class="btn btn-secondary" id="ijm-data-backup" type="button">Backup my tutor data</button><button class="btn btn-secondary" id="ijm-data-restore" type="button">Restore backup</button><input id="ijm-backup-file" type="file" accept="application/json,.json" hidden></div>',
     ' <div id="ijm-memory-status" aria-live="polite" style="font-size:11px;color:var(--muted);margin-top:7px"></div>',
     '</div>',
     '<div class="card" id="ijm-quiz-panel" style="max-width:850px;margin:12px 0;padding:14px">',
@@ -94,7 +95,26 @@
   document.getElementById("ijm-memory-clear").addEventListener("click",()=>{ try{localStorage.removeItem(memoryKey());memoryBox.value="";memoryStatus.textContent="Study memory cleared from this device."; }catch(_){memoryStatus.textContent="Could not clear browser storage.";}});
   document.getElementById("ijm-mark-revised").addEventListener("click",()=>{ if(currentUid()==="guest"){memoryStatus.textContent="Sign in to track your progress.";return;} if(!chapter.value){memoryStatus.textContent="Select a chapter first.";return;} const items=readLocal(progressKey(),[]); const key=subject.value+"|"+chapter.value; if(!items.includes(key))items.push(key); try{localStorage.setItem(progressKey(),JSON.stringify(items));progressCount.textContent=items.length+" chapters revised";memoryStatus.textContent="Marked "+chapter.value+" as revised."; }catch(_){memoryStatus.textContent="Could not update progress.";}});
   document.getElementById("ijm-quiz-start").addEventListener("click",()=>{ document.getElementById("ijm-quiz-panel").scrollIntoView({behavior:"smooth",block:"center"}); generateQuiz(); });
-  loadStudyData();
+  document.getElementById("ijm-notes-export").addEventListener("click",()=>{
+    const text=memoryBox.value.trim(); if(!text){memoryStatus.textContent="There are no study notes to export yet.";return;}
+    const blob=new Blob([text],{type:"text/plain;charset=utf-8"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="ijmatics-study-notes.txt"; a.click(); URL.revokeObjectURL(url); memoryStatus.textContent="Study notes export prepared."; });
+  document.getElementById("ijm-data-backup").addEventListener("click",()=>{
+    if(currentUid()==="guest"){memoryStatus.textContent="Sign in before backing up tutor data.";return;}
+    const data={app:"Ijmatics MDCAT AI Tutor",version:1,uid:currentUid(),createdAt:new Date().toISOString(),memory:readLocal(memoryKey(),""),progress:readLocal(progressKey(),[]),quizResults:readLocal("ijmTutorQuizResults_v1_"+currentUid(),[])};
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="ijmatics-tutor-backup.json"; a.click(); URL.revokeObjectURL(url); memoryStatus.textContent="Backup file prepared. Keep it private."; });
+  const backupInput=document.getElementById("ijm-backup-file");
+  document.getElementById("ijm-data-restore").addEventListener("click",()=>backupInput.click());
+  backupInput.addEventListener("change",async()=>{
+    const file=backupInput.files&&backupInput.files[0]; if(!file)return;
+    try{ if(file.size>200000)throw new Error("Backup file is too large."); const data=JSON.parse(await file.text());
+      if(!data||data.app!=="Ijmatics MDCAT AI Tutor"||data.version!==1||data.uid!==currentUid())throw new Error("This backup does not belong to the signed-in account or is not supported.");
+      if(typeof data.memory!=="string"||!Array.isArray(data.progress)||!Array.isArray(data.quizResults))throw new Error("Backup structure is invalid.");
+      localStorage.setItem(memoryKey(),data.memory.slice(0,2500)); localStorage.setItem(progressKey(),JSON.stringify(data.progress.filter(x=>typeof x==="string").slice(0,200)));
+      localStorage.setItem("ijmTutorQuizResults_v1_"+currentUid(),JSON.stringify(data.quizResults.filter(x=>x&&typeof x==="object"&&Number.isFinite(Number(x.score))&&Number.isFinite(Number(x.total))).slice(0,30)));
+      loadStudyData(); renderQuizHistory(); memoryStatus.textContent="Backup restored on this device."; 
+    }catch(e){memoryStatus.textContent="Restore failed: "+(e.message||"Invalid backup.");}finally{backupInput.value="";}
+  });
+    loadStudyData();
 
   function chaptersFor(name) {
     try {
