@@ -45,6 +45,7 @@
     '#ijm-tutor-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:9px}',
     '#ijm-tutor-status{font-size:11px;color:var(--muted)}',
     '@media(max-width:700px){#ijm-tutor-controls{grid-template-columns:1fr 1fr}} @media(max-width:520px){#ijm-tutor-controls{grid-template-columns:1fr} .ijm-tutor-msg{max-width:98%}}',
+    '@media(prefers-reduced-motion:reduce){#ijm-avatar.speaking #ijm-avatar-mouth,#ijm-avatar.thinking,#ijm-avatar.speaking #ijm-avatar-face,#ijm-avatar-eyes{animation:none!important}}',
     '</style>',
     '<div class="card" id="ijm-study-memory" style="max-width:850px;margin:12px 0;padding:14px">',
     ' <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><strong>My study memory & progress</strong><span id="ijm-progress-count" style="font-size:12px;color:var(--muted)">0 chapters revised</span></div>',
