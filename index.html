@@ -164,6 +164,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
     <li data-page="guidance" onclick="showPage('guidance')"><i class="fa-solid fa-book-open"></i> Guidance Section</li>
     <li data-page="tests" onclick="showPage('tests')"><i class="fa-solid fa-clipboard-list"></i> Evaluation Corner</li>
     <li data-page="live" onclick="showPage('live')"><i class="fa-solid fa-play-circle"></i> Live Classes</li>
+    <li data-page="thirtytutors" onclick="showPage('thirtytutors')"><i class="fa-solid fa-microphone-lines"></i> AI Voice Tutor</li>
     <li data-page="past-papers" onclick="showPage('past-papers')"><i class="fa-solid fa-file-lines"></i> Past Paper Marathons</li>
     <li data-page="performance" onclick="showPage('performance')"><i class="fa-solid fa-chart-line"></i> My Performance</li>
     <li data-page="challenges" onclick="showPage('challenges')"><i class="fa-solid fa-trophy"></i> Daily Challenge &amp; Leaderboard</li>
@@ -337,6 +338,24 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
 <div id="s2-comm-main"><div class="card"><div class="form-group"><label>Subject</label><select id="s2-comm-subject" class="field s2-subj" data-all="1"></select></div><div class="form-group"><label>Chapter</label><select id="s2-comm-chapter" class="field"></select></div><button class="btn" onclick="s2ToggleAsk()">+ Ask a question</button></div>
 <div id="s2-ask-form" class="card hidden"><div class="form-group"><label>Subject</label><select id="s2-new-subject" class="field s2-subj"></select></div><div class="form-group"><label>Chapter</label><select id="s2-new-chapter" class="field"></select></div><div class="form-group"><label>Title</label><input id="s2-new-title" class="field" maxlength="150"></div><div class="form-group"><label>Your question</label><textarea id="s2-new-body" class="field" rows="4" maxlength="3000"></textarea></div><button class="btn" onclick="s2PostQuestion()">Post question</button></div>
 <div id="s2-comm-list"></div></div><div id="s2-comm-thread" class="hidden"></div></section>
+<section id="page-thirtytutors" class="content page">
+  <h1 class="title">AI Voice Tutor</h1>
+  <p class="subtitle">Your private one-student speaking and listening tutor.</p>
+  <div class="notice">ThirtyTutors runs on a separate secure server. The connection is not active until its HTTPS server URL is configured. Your Gemini key must never be placed in this website's JavaScript.</div>
+  <div class="card">
+    <h3 style="font-size:15px;margin-bottom:8px">ThirtyTutors classroom</h3>
+    <p id="ijm-thirtytutors-status" class="notice">Tutor server URL is not configured yet.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <button id="ijm-thirtytutors-open" class="btn" type="button">Connect tutor</button>
+      <button id="ijm-thirtytutors-reload" class="btn btn-secondary" type="button" hidden>Reload tutor</button>
+      <a class="btn btn-secondary" href="https://github.com/wiss84/thirtytutors" target="_blank" rel="noopener">ThirtyTutors source</a>
+    </div>
+    <iframe id="ijm-thirtytutors-frame" title="ThirtyTutors AI Voice Tutor" hidden
+      allow="microphone; autoplay"
+      referrerpolicy="no-referrer"
+      style="display:block;width:100%;height:78vh;min-height:560px;border:1px solid var(--border);border-radius:10px;background:#fff"></iframe>
+  </div>
+</section>
 <section id="page-teacher" class="content page"><h1 class="title">Teacher Tools</h1><p class="subtitle">Add and manage notes, PDFs, worksheets, past papers and lectures.</p><div id="s2-teacher-panel"></div></section>
 </main>
 </div>
@@ -1563,5 +1582,7 @@ if ("serviceWorker" in navigator) {
 </script>  
   <script src="/pwa-register.js"></script>
   <script src="/ai-assistant.js?v=1"></script>
+<script src="/thirtytutors-config.js"></script>
+<script src="/thirtytutors-integration.js"></script>
 </body>
 </html>
