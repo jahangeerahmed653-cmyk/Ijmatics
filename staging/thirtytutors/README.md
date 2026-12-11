@@ -34,6 +34,13 @@ uvicorn thirtytutors.main:app --host 0.0.0.0 --port 8080
 ```
 The server must be reachable from the student's browser over HTTPS for microphone access and WebSocket voice sessions. Do not expose an unauthenticated server to the public internet. Use a private access layer/tunnel and strong access controls. Do not store Gemini credentials in this repository or in browser JavaScript.
 
+## Hosting assessment (December 2026)
+A free Render FastAPI service is available for experiments, but it sleeps after 15 minutes without traffic and wakes with a delay. Its free service does not include persistent disks. That is a poor fit for ThirtyTutors as-is: upstream stores profiles, API-key configuration, conversations, voice enrollment, and downloaded assets in the server's local per-user data directory. A restart/instance replacement can therefore lose user data, and the app would need a secure access layer before being exposed publicly.
+
+The upstream project describes itself as self-hosted and says the profile/conversation data stays on the host machine. A one-student site reduces multi-user complexity but does not remove the need for private access, persistent storage, and HTTPS. Do not deploy a public unauthenticated instance or treat an ephemeral free host as reliable storage.
+
+**Current decision:** keep this integration as a staging shell until a secure host with persistent storage and an access-control plan is available. No free always-on, persistent, secure host has been verified for this project. Do not promise uninterrupted or unlimited-free operation.
+
 ## Configure the embed
 After a secure server is running, edit `thirtytutors-config.js`:
 ```js
