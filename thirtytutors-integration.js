@@ -78,7 +78,8 @@
     '  <textarea id="ijm-tutor-input" maxlength="4000" placeholder="Example: Explain capacitive reactance in easy Urdu with one example…"></textarea>',
     '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><label for="ijm-voice-language">Voice language</label><select id="ijm-voice-language"><option value="ur-PK">Urdu</option><option value="en-US">English</option><option value="sd-PK">Sindhi (if supported)</option></select><label for="ijm-live-voice">Live tutor voice</label><select id="ijm-live-voice"><option>Aoede</option><option>Charon</option><option>Fenrir</option><option>Kore</option><option>Leda</option><option>Orus</option><option>Puck</option><option>Zephyr</option></select></div>',
 '  <div id="ijm-tutor-actions"><button class="btn" id="ijm-tutor-send" type="submit">Ask tutor</button><button class="btn btn-secondary" id="ijm-tutor-mic" type="button">Speak question</button><button class="btn btn-secondary" id="ijm-tutor-stop-mic" type="button" disabled>Stop mic</button><button class="btn btn-secondary" id="ijm-tutor-stop-speech" type="button">Stop voice</button><button class="btn btn-secondary" id="ijm-tutor-reset" type="button">New chat</button><span id="ijm-tutor-status" aria-live="polite">Ready.</span></div>',
-'  <p style="font-size:11px;color:var(--muted);margin:8px 0 0">Browser speech services may process audio outside Ijmatics. Microphone starts only when you tap Speak question.</p>',
+'  <p style="font-size:11px;color:var(--muted);margin:8px 0 0">Microphone starts only after you tap Speak question or Start live voice. Live audio is streamed to Google Gemini; browser speech services may process fallback speech outside Ijmatics. Available Live voices depend on the provider model. You can mute or stop the microphone.</p>',
+    '<label style="display:flex;gap:7px;align-items:flex-start;font-size:11px;margin-top:8px"><input id="ijm-live-consent" type="checkbox" style="margin-top:2px"> I understand Live voice sends my microphone audio to Google Gemini for processing.</label>',
     ' </form>',
     '</div>'
   ].join("");
@@ -427,6 +428,7 @@
 
   const liveStartButton=document.getElementById("ijm-live-start");
   const liveStopButton=document.getElementById("ijm-live-stop");
+  const liveConsent=document.getElementById("ijm-live-consent");
   const liveMuteButton=document.getElementById("ijm-live-mute");
   const liveTokenEndpoint="https://janaiworker-staging.jahangeerahmedu.workers.dev/student-live-token";
   let liveSocket=null, liveStream=null, liveAudioContext=null, liveMicSource=null, liveProcessor=null;
@@ -530,6 +532,7 @@
     };
   }
   async function startLive(){
+    if(!liveConsent.checked){setStatus("Please read and accept the Live audio notice before starting.",true);return;}
     const user=typeof signedInUser!=="undefined"?signedInUser:null;
     if(!user||user.emailVerified!==true){setStatus("Sign in with a verified student account first.",true);return;}
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.WebSocket){setStatus("Live voice needs a supported browser and microphone.",true);return;}
