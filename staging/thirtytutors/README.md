@@ -6,7 +6,7 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 
 - The student selects Physics, Chemistry, Biology or Logical Reasoning, a chapter, a learning level (basic, Class XII + MDCAT, or MDCAT challenge) and a learning mode (concept explanation, worked example, oral MCQ or quick revision).
 - Text questions go to the staging Worker endpoint: `https://janaiworker-staging.jahangeerahmedu.workers.dev/student-tutor`.
-- The Worker validates the Firebase ID token and requires a verified email.
+- The Worker validates the Firebase ID token, requires a verified email, caps request sizes/history and applies a best-effort per-student text-request limit.
 - Gemini is called server-side; no Gemini key is exposed in browser JavaScript.
 - Browser fallback voice input uses SpeechRecognition where supported. The student starts the microphone manually, reviews the transcript, then submits it.
 - Live voice mode uses the free-tier-listed Gemini 3.1 Flash Live Preview model over a WebSocket for bidirectional audio streaming. The staging Worker authenticates the Firebase student and issues a short-lived, single-use Gemini ephemeral token; the long-lived Gemini API key stays server-side. Live audio uses a 16 kHz PCM microphone stream and plays the model's native audio output. Session resumption handles are retained in memory and used to reconnect when the service closes a WebSocket, within the ephemeral token's validity window.
@@ -26,7 +26,7 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 ## Zero-cost conditions
 
 - No Render service, paid hosting plan, subscription or payment is required for this implementation.
-- Gemini free-tier availability and quotas are controlled by Google and can change. Usage is not unlimited. Free-tier content may be used by Google to improve its products, as disclosed in the tutor UI.
+- Gemini free-tier availability and quotas are controlled by Google and can change. Usage is not unlimited. The staging Worker also applies best-effort in-memory limits to text and Live token requests. Free-tier content may be used by Google to improve its products, as disclosed in the tutor UI.
 - Cloudflare Worker free-tier limits also apply.
 - Do not add paid services or enable billing without explicit approval.
 
