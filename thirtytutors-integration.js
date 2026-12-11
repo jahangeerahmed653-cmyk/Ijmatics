@@ -409,7 +409,7 @@
   const liveTokenEndpoint="https://janaiworker-staging.jahangeerahmedu.workers.dev/student-live-token";
   let liveSocket=null, liveStream=null, liveAudioContext=null, liveMicSource=null, liveProcessor=null;
   let liveNextPlayTime=0, liveOutputSources=[], liveAssistantBubble=null, liveAssistantBody=null, liveAssistantText="";
-  let liveStopping=false, liveStarting=false, liveEphemeralToken="", liveModelName="gemini-3.8-live", liveTokenExpiry=0, liveResumptionHandle="", liveResumeCount=0, liveResumeTimer=null;
+  let liveStopping=false, liveStarting=false, liveAttempt=0, liveEphemeralToken="", liveModelName="gemini-3.8-live", liveTokenExpiry=0, liveResumptionHandle="", liveResumeCount=0, liveResumeTimer=null;
   function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));return btoa(binary);}
   function downsamplePcm16(buffer,inputRate,outputRate){
     const ratio=inputRate/outputRate, length=Math.floor(buffer.length/ratio), pcm=new Int16Array(length);
@@ -444,7 +444,7 @@
     if(liveSocket&&liveSocket.readyState===WebSocket.OPEN&&!liveOutputSources.length){setAvatarState("listening");setStatus("Live tutor is listening…");}
   }
   async function stopLive(){
-    liveStopping=true;
+    liveAttempt++;liveStopping=true;
     try{if(liveProcessor){liveProcessor.onaudioprocess=null;liveProcessor.disconnect();}}catch(_){}
     try{if(liveMicSource)liveMicSource.disconnect();}catch(_){}
     if(liveStream)liveStream.getTracks().forEach(track=>track.stop());
@@ -511,17 +511,18 @@
     if(!user||user.emailVerified!==true){setStatus("Sign in with a verified student account first.",true);return;}
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.WebSocket){setStatus("Live voice needs a supported browser and microphone.",true);return;}
     if(liveSocket||liveStarting||busy)return;
-    liveStarting=true;
+    const attempt=++liveAttempt;liveStarting=true;
     if(recognition)recognition.abort();stopSpeaking();
     liveStartButton.disabled=true;liveStopButton.disabled=false;sendButton.disabled=false;micButton.disabled=true;resetButton.disabled=true;quizGenerate.disabled=true;setAvatarState("thinking");setStatus("Requesting microphone permission…");
     try{
       const AudioContextClass=window.AudioContext||window.webkitAudioContext;
       if(!AudioContextClass)throw new Error("Audio streaming is not supported by this browser.");
-      liveAudioContext=new AudioContextClass();await liveAudioContext.resume();
-      liveStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      liveAudioContext=new AudioContextClass();await liveAudioContext.resume();if(attempt!==liveAttempt)return;
+      liveStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(attempt!==liveAttempt){liveStream.getTracks().forEach(track=>track.stop());liveStream=null;return;}
       const idToken=await user.getIdToken();
       const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,language:voiceLanguage.value}),credentials:"omit"});
       const tokenData=await response.json().catch(()=>({}));
+      if(attempt!==liveAttempt)return;
       if(!response.ok||!tokenData.token)throw new Error(tokenData.error||"Could not start Live voice ("+response.status+").");
       liveEphemeralToken=tokenData.token;liveModelName=tokenData.model;liveTokenExpiry=Date.parse(tokenData.expiresAt)||Date.now()+15*60*1000;liveResumptionHandle="";liveResumeCount=0;
       connectLiveSocket("");
