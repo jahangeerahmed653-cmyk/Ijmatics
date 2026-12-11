@@ -368,6 +368,108 @@
   quizGenerate.addEventListener("click",generateQuiz);
   renderQuizHistory();
 
+  const liveStartButton=document.getElementById("ijm-live-start");
+  const liveStopButton=document.getElementById("ijm-live-stop");
+  const liveTokenEndpoint="https://janaiworker-staging.jahangeerahmedu.workers.dev/student-live-token";
+  let liveSocket=null, liveStream=null, liveAudioContext=null, liveMicSource=null, liveProcessor=null;
+  let liveNextPlayTime=0, liveOutputSources=[], liveAssistantBubble=null, liveAssistantBody=null, liveAssistantText="";
+  let liveStopping=false;
+  function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));return btoa(binary);}
+  function downsamplePcm16(buffer,inputRate,outputRate){
+    const ratio=inputRate/outputRate, length=Math.floor(buffer.length/ratio), pcm=new Int16Array(length);
+    for(let i=0;i<length;i++){const start=Math.floor(i*ratio),end=Math.min(Math.floor((i+1)*ratio),buffer.length);let sum=0;for(let j=start;j<end;j++)sum+=buffer[j];const sample=Math.max(-1,Math.min(1,sum/Math.max(1,end-start)));pcm[i]=sample<0?sample*32768:sample*32767;}
+    return pcm;
+  }
+  function stopLiveAudioOutput(){
+    liveOutputSources.forEach(source=>{try{source.stop();}catch(_){}});
+    liveOutputSources=[]; liveNextPlayTime=liveAudioContext?liveAudioContext.currentTime:0;
+  }
+  function playLivePcm(base64,mimeType){
+    if(!liveAudioContext)return;
+    const binary=atob(base64), bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    const sampleCount=Math.floor(bytes.length/2), pcm=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength), sampleRate=Number((String(mimeType||"").match(/rate=(\\d+)/)||[])[1]||24000);
+    const audioBuffer=liveAudioContext.createBuffer(1,sampleCount,sampleRate), channel=audioBuffer.getChannelData(0);
+    for(let i=0;i<sampleCount;i++)channel[i]=pcm.getInt16(i*2,true)/32768;
+    const source=liveAudioContext.createBufferSource(); source.buffer=audioBuffer; source.connect(liveAudioContext.destination);
+    const now=liveAudioContext.currentTime; liveNextPlayTime=Math.max(liveNextPlayTime,now+0.025); source.start(liveNextPlayTime); liveNextPlayTime+=audioBuffer.duration;
+    liveOutputSources.push(source); source.onended=()=>{liveOutputSources=liveOutputSources.filter(x=>x!==source);if(!liveOutputSources.length&&liveSocket&&liveSocket.readyState===WebSocket.OPEN){setAvatarState("listening");setStatus("Live tutor is listening…");}};
+    setAvatarState("speaking"); setStatus("Live tutor speaking…");
+  }
+  function appendLiveTranscript(role,text){
+    const value=String(text||""); if(!value)return;
+    if(role==="user"){addMessage("user",value);history.push({role:"user",text:value});history=history.slice(-30);saveCurrentChat();return;}
+    if(!liveAssistantBubble){liveAssistantBubble=document.createElement("div");liveAssistantBubble.className="ijm-tutor-msg";const label=document.createElement("b");label.textContent="Ijmatics Live Tutor";liveAssistantBody=document.createElement("div");liveAssistantBubble.append(label,liveAssistantBody);messages.appendChild(liveAssistantBubble);}
+    liveAssistantText+=value; liveAssistantBody.textContent=liveAssistantText; messages.scrollTop=messages.scrollHeight;
+  }
+  function finishLiveTurn(){
+    if(liveAssistantText){history.push({role:"model",text:liveAssistantText});history=history.slice(-30);saveCurrentChat();}
+    liveAssistantBubble=null;liveAssistantBody=null;liveAssistantText="";
+    if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){setAvatarState("listening");setStatus("Live tutor is listening…");}
+  }
+  async function stopLive(){
+    liveStopping=true;
+    try{if(liveProcessor){liveProcessor.onaudioprocess=null;liveProcessor.disconnect();}}catch(_){}
+    try{if(liveMicSource)liveMicSource.disconnect();}catch(_){}
+    if(liveStream)liveStream.getTracks().forEach(track=>track.stop());
+    stopLiveAudioOutput();
+    if(liveSocket){const socket=liveSocket;liveSocket=null;try{socket.close(1000,"Student stopped live tutor");}catch(_){}}
+    if(liveAudioContext){const context=liveAudioContext;liveAudioContext=null;try{await context.close();}catch(_){}}
+    liveStream=null;liveMicSource=null;liveProcessor=null;liveAssistantBubble=null;liveAssistantBody=null;liveAssistantText="";
+    liveStartButton.disabled=false;liveStopButton.disabled=true;setAvatarState("idle");setStatus("Live voice stopped.");liveStopping=false;
+  }
+  async function startLive(){
+    const user=typeof signedInUser!=="undefined"?signedInUser:null;
+    if(!user||user.emailVerified!==true){setStatus("Sign in with a verified student account first.",true);return;}
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.WebSocket){setStatus("Live voice needs a supported browser and microphone.",true);return;}
+    if(liveSocket||busy)return;
+    if(recognition)recognition.abort();stopSpeaking();
+    liveStartButton.disabled=true;liveStopButton.disabled=false;setAvatarState("thinking");setStatus("Requesting microphone permission…");
+    try{
+      const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+      if(!AudioContextClass)throw new Error("Audio streaming is not supported by this browser.");
+      liveAudioContext=new AudioContextClass();await liveAudioContext.resume();
+      liveStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      const idToken=await user.getIdToken();
+      const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,language:voiceLanguage.value}),credentials:"omit"});
+      const tokenData=await response.json().catch(()=>({}));
+      if(!response.ok||!tokenData.token)throw new Error(tokenData.error||"Could not start Live voice ("+response.status+").");
+      const wsUrl="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(tokenData.token);
+      liveSocket=new WebSocket(wsUrl);
+      liveSocket.onopen=()=>{
+        if(!liveSocket)return;
+        liveSocket.send(JSON.stringify({setup:{model:"models/"+tokenData.model}}));
+      };
+      liveSocket.onmessage=event=>{
+        let packet;try{packet=JSON.parse(event.data);}catch(_){return;}
+        if(packet.setupComplete){
+          setAvatarState("listening");setStatus("Live tutor connected. Speak naturally.");
+          liveMicSource=liveAudioContext.createMediaStreamSource(liveStream);
+          liveProcessor=liveAudioContext.createScriptProcessor(4096,1,1);
+          liveProcessor.onaudioprocess=e=>{
+            if(!liveSocket||liveSocket.readyState!==WebSocket.OPEN)return;
+            const pcm=downsamplePcm16(e.inputBuffer.getChannelData(0),liveAudioContext.sampleRate,16000);
+            if(!pcm.length)return;
+            liveSocket.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:bytesToBase64(new Uint8Array(pcm.buffer))}}}));
+          };
+          liveMicSource.connect(liveProcessor);liveProcessor.connect(liveAudioContext.destination);
+        }
+        const content=packet.serverContent;
+        if(content){
+          if(content.inputTranscription&&content.inputTranscription.text)appendLiveTranscript("user",content.inputTranscription.text);
+          if(content.outputTranscription&&content.outputTranscription.text)appendLiveTranscript("model",content.outputTranscription.text);
+          if(content.modelTurn&&Array.isArray(content.modelTurn.parts))content.modelTurn.parts.forEach(part=>{if(part.inlineData&&part.inlineData.data)playLivePcm(part.inlineData.data,part.inlineData.mimeType);});
+          if(content.interrupted)stopLiveAudioOutput();
+          if(content.turnComplete)finishLiveTurn();
+        }
+      };
+      liveSocket.onerror=()=>{if(!liveStopping)setStatus("Live connection error. Try again or use text tutor.",true);};
+      liveSocket.onclose=event=>{if(!liveStopping){setStatus("Live session ended ("+event.code+"). You can reconnect.",true);stopLive();}};
+    }catch(error){await stopLive();setStatus("Live voice could not start: "+(error.message||"Please try again."),true);}
+  }
+  liveStartButton.addEventListener("click",startLive);
+  liveStopButton.addEventListener("click",stopLive);
+
   const micButton = document.getElementById("ijm-tutor-mic");
   const stopMicButton = document.getElementById("ijm-tutor-stop-mic");
   const stopSpeechButton = document.getElementById("ijm-tutor-stop-speech");
