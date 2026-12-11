@@ -426,10 +426,11 @@
 
   const liveStartButton=document.getElementById("ijm-live-start");
   const liveStopButton=document.getElementById("ijm-live-stop");
+  const liveMuteButton=document.getElementById("ijm-live-mute");
   const liveTokenEndpoint="https://janaiworker-staging.jahangeerahmedu.workers.dev/student-live-token";
   let liveSocket=null, liveStream=null, liveAudioContext=null, liveMicSource=null, liveProcessor=null;
   let liveNextPlayTime=0, liveOutputSources=[], liveAssistantBubble=null, liveAssistantBody=null, liveAssistantText="";
-  let liveStopping=false, liveStarting=false, liveAttempt=0, liveEphemeralToken="", liveModelName="gemini-3.8-live", liveTokenExpiry=0, liveResumptionHandle="", liveResumeCount=0, liveResumeTimer=null;
+  let liveStopping=false, liveStarting=false, liveMuted=false, liveAttempt=0, liveEphemeralToken="", liveModelName="gemini-3.8-live", liveTokenExpiry=0, liveResumptionHandle="", liveResumeCount=0, liveResumeTimer=null;
   function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));return btoa(binary);}
   function downsamplePcm16(buffer,inputRate,outputRate){
     const ratio=inputRate/outputRate, length=Math.floor(buffer.length/ratio), pcm=new Int16Array(length);
@@ -474,7 +475,7 @@
     if(liveResumeTimer){clearTimeout(liveResumeTimer);liveResumeTimer=null;}
     if(liveAudioContext){const context=liveAudioContext;liveAudioContext=null;try{await context.close();}catch(_){}}
     liveStream=null;liveMicSource=null;liveProcessor=null;liveAssistantBubble=null;liveAssistantBody=null;liveAssistantText="";liveEphemeralToken="";liveResumptionHandle="";liveTokenExpiry=0;liveResumeCount=0;
-    liveStartButton.disabled=false;liveStopButton.disabled=true;sendButton.disabled=false;micButton.disabled=false;resetButton.disabled=false;quizGenerate.disabled=false;setAvatarState("idle");setStatus("Live voice stopped.");liveStarting=false;liveStopping=false;
+    liveStartButton.disabled=false;liveStopButton.disabled=true;liveMuteButton.disabled=true;liveMuteButton.textContent="Mute mic";liveMuted=false;sendButton.disabled=false;micButton.disabled=false;resetButton.disabled=false;quizGenerate.disabled=false;setAvatarState("idle");setStatus("Live voice stopped.");liveStarting=false;liveStopping=false;
   }
   function connectLiveSocket(resumeHandle){
     if(!liveEphemeralToken||!liveAudioContext||liveStopping)return;
@@ -489,12 +490,12 @@
       if(packet.sessionResumptionUpdate&&packet.sessionResumptionUpdate.resumable&&packet.sessionResumptionUpdate.newHandle)liveResumptionHandle=packet.sessionResumptionUpdate.newHandle;
       if(packet.goAway){setStatus("Live session is reconnecting to keep the lesson active…");}
       if(packet.setupComplete){
-        liveStarting=false;setAvatarState("listening");setStatus(resumeHandle?"Live lesson resumed. Continue speaking.":"Live tutor connected. Speak naturally.");
+        liveStarting=false;liveMuteButton.disabled=false;setAvatarState(liveMuted?"idle":"listening");setStatus(liveMuted?"Microphone muted. Tap Unmute mic to speak.":(resumeHandle?"Live lesson resumed. Continue speaking.":"Live tutor connected. Speak naturally."));
         if(!liveMicSource){
           liveMicSource=liveAudioContext.createMediaStreamSource(liveStream);
           liveProcessor=liveAudioContext.createScriptProcessor(4096,1,1);
           liveProcessor.onaudioprocess=e=>{
-            if(!liveSocket||liveSocket.readyState!==WebSocket.OPEN)return;
+            if(liveMuted||!liveSocket||liveSocket.readyState!==WebSocket.OPEN)return;
             const pcm=downsamplePcm16(e.inputBuffer.getChannelData(0),liveAudioContext.sampleRate,16000);
             if(!pcm.length)return;
             liveSocket.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:bytesToBase64(new Uint8Array(pcm.buffer))}}}));
@@ -534,7 +535,7 @@
     if(liveSocket||liveStarting||busy)return;
     const attempt=++liveAttempt;liveStarting=true;
     if(recognition)recognition.abort();stopSpeaking();
-    liveStartButton.disabled=true;liveStopButton.disabled=false;sendButton.disabled=false;micButton.disabled=true;resetButton.disabled=true;quizGenerate.disabled=true;setAvatarState("thinking");setStatus("Requesting microphone permission…");
+    liveStartButton.disabled=true;liveStopButton.disabled=false;liveMuteButton.disabled=true;liveMuted=false;liveMuteButton.textContent="Mute mic";sendButton.disabled=false;micButton.disabled=true;resetButton.disabled=true;quizGenerate.disabled=true;setAvatarState("thinking");setStatus("Requesting microphone permission…");
     try{
       const AudioContextClass=window.AudioContext||window.webkitAudioContext;
       if(!AudioContextClass)throw new Error("Audio streaming is not supported by this browser.");
@@ -551,6 +552,7 @@
   }
   liveStartButton.addEventListener("click",startLive);
   liveStopButton.addEventListener("click",stopLive);
+  liveMuteButton.addEventListener("click",()=>{if(!liveStream)return;liveMuted=!liveMuted;liveStream.getAudioTracks().forEach(track=>track.enabled=!liveMuted);liveMuteButton.textContent=liveMuted?"Unmute mic":"Mute mic";liveMuteButton.setAttribute("aria-pressed",String(liveMuted));setAvatarState(liveMuted?"idle":"listening");setStatus(liveMuted?"Microphone muted; no audio is sent.":"Microphone unmuted; Live tutor is listening.");});
 
   const micButton = document.getElementById("ijm-tutor-mic");
   const stopMicButton = document.getElementById("ijm-tutor-stop-mic");
