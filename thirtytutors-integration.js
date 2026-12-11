@@ -412,7 +412,7 @@
     busy=true; quizGenerate.disabled=true; quizProgress.textContent="Generating…"; quizContent.textContent="Preparing five new MCQs. Please wait.";
     try{
       const token=await user.getIdToken();
-      const prompt="Create exactly 5 original, non-repeated MDCAT MCQs for "+subject.value+(chapter.value?" chapter "+chapter.value:"")+" at Sindh Board "+level.value+" level. Return ONLY valid JSON, no markdown, in this exact schema: {\"questions\":[{\"question\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"answer\":0,\"explanation\":\"...\"}]}. answer must be zero-based option index 0 to 3. Each question must have exactly four options, one unambiguous correct answer, and a concise accurate explanation. Vary concepts and difficulty.";
+      const prompt="Create exactly 5 original, non-repeated MDCAT MCQs for "+subject.value+(chapter.value?" chapter "+chapter.value:"")+" at Sindh Board "+level.value+" level. Return ONLY valid JSON, no markdown, in this exact schema: {\"questions\":[{\"question\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"answer\":0,\"topic\":\"...\",\"difficulty\":\"...\",\"explanation\":\"...\"}]}. answer must be zero-based option index 0 to 3. Each question must have exactly four options, one unambiguous correct answer, and a concise accurate explanation. Vary concepts and difficulty.";
       const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({message:prompt,subject:subject.value,chapter:chapter.value,history:[]}),credentials:"omit"});
       const data=await res.json().catch(()=>({}));
       if(!res.ok) throw new Error(data.error||"Quiz request failed ("+res.status+").");
