@@ -33,7 +33,7 @@
     '@keyframes ijmThink{from{transform:translateY(0)}to{transform:translateY(-3px)}}',
     '#ijm-avatar-copy{font-size:12px;line-height:1.5} #ijm-avatar-state{font-weight:700;color:var(--teal)}',
     '#ijm-quiz-history{font-size:12px;margin-top:10px;line-height:1.6}',
-    '#ijm-tutor-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;border-bottom:1px solid var(--border)}',
+    '#ijm-tutor-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px;border-bottom:1px solid var(--border)}',
     '#ijm-tutor-controls label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}',
     '#ijm-tutor-controls select{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text)}',
     '#ijm-tutor-messages{height:min(52vh,520px);min-height:260px;overflow:auto;padding:16px;background:var(--bg)}',
@@ -44,7 +44,7 @@
     '#ijm-tutor-input{width:100%;min-height:76px;resize:vertical;padding:11px;border:1px solid var(--border);border-radius:9px;background:var(--white);color:var(--text);font:inherit;font-size:13px}',
     '#ijm-tutor-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:9px}',
     '#ijm-tutor-status{font-size:11px;color:var(--muted)}',
-    '@media(max-width:520px){#ijm-tutor-controls{grid-template-columns:1fr} .ijm-tutor-msg{max-width:98%}}',
+    '@media(max-width:700px){#ijm-tutor-controls{grid-template-columns:1fr 1fr}} @media(max-width:520px){#ijm-tutor-controls{grid-template-columns:1fr} .ijm-tutor-msg{max-width:98%}}',
     '</style>',
     '<div class="card" id="ijm-study-memory" style="max-width:850px;margin:12px 0;padding:14px">',
     ' <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><strong>My study memory & progress</strong><span id="ijm-progress-count" style="font-size:12px;color:var(--muted)">0 chapters revised</span></div>',
@@ -67,6 +67,7 @@
     ' <div id="ijm-tutor-controls">',
     '  <div><label for="ijm-tutor-subject">Subject</label><select id="ijm-tutor-subject"><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Logical Reasoning</option></select></div>',
     '  <div><label for="ijm-tutor-chapter">Chapter</label><select id="ijm-tutor-chapter"><option value="">General / choose chapter</option></select></div>',
+    '  <div><label for="ijm-tutor-level">Learning level</label><select id="ijm-tutor-level"><option value="Class XII + MDCAT">Class XII + MDCAT</option><option value="Basic concept">Basic concept</option><option value="MDCAT challenge">MDCAT challenge</option></select></div>',
     ' </div>',
     ' <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px 0"><label for="ijm-chat-history" style="font-size:12px">Saved chats</label><select id="ijm-chat-history" style="max-width:100%;padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text)"><option value="">Current conversation</option></select><label style="font-size:11px;display:flex;align-items:center;gap:5px"><input id="ijm-chat-save-toggle" type="checkbox"> Save chats on this device</label></div>',
     ' <div id="ijm-tutor-messages" role="log" aria-live="polite"></div>',
@@ -82,6 +83,7 @@
 
   const subject = document.getElementById("ijm-tutor-subject");
   const chapter = document.getElementById("ijm-tutor-chapter");
+  const level = document.getElementById("ijm-tutor-level");
   const messages = document.getElementById("ijm-tutor-messages");
   const form = document.getElementById("ijm-tutor-compose");
   const input = document.getElementById("ijm-tutor-input");
@@ -265,6 +267,7 @@
           message: question,
           subject: subject.value,
           chapter: chapter.value,
+          level: level.value,
           history: previousHistory
         }),
         credentials: "omit"
@@ -403,7 +406,7 @@
     busy=true; quizGenerate.disabled=true; quizProgress.textContent="Generating…"; quizContent.textContent="Preparing five new MCQs. Please wait.";
     try{
       const token=await user.getIdToken();
-      const prompt="Create exactly 5 original, non-repeated MDCAT MCQs for "+subject.value+(chapter.value?" chapter "+chapter.value:"")+" at Sindh Board Class XII level. Return ONLY valid JSON, no markdown, in this exact schema: {\"questions\":[{\"question\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"answer\":0,\"explanation\":\"...\"}]}. answer must be zero-based option index 0 to 3. Each question must have exactly four options, one unambiguous correct answer, and a concise accurate explanation. Vary concepts and difficulty.";
+      const prompt="Create exactly 5 original, non-repeated MDCAT MCQs for "+subject.value+(chapter.value?" chapter "+chapter.value:"")+" at Sindh Board "+level.value+" level. Return ONLY valid JSON, no markdown, in this exact schema: {\"questions\":[{\"question\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"answer\":0,\"explanation\":\"...\"}]}. answer must be zero-based option index 0 to 3. Each question must have exactly four options, one unambiguous correct answer, and a concise accurate explanation. Vary concepts and difficulty.";
       const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({message:prompt,subject:subject.value,chapter:chapter.value,history:[]}),credentials:"omit"});
       const data=await res.json().catch(()=>({}));
       if(!res.ok) throw new Error(data.error||"Quiz request failed ("+res.status+").");
@@ -532,7 +535,7 @@
       liveAudioContext=new AudioContextClass();await liveAudioContext.resume();if(attempt!==liveAttempt)return;
       liveStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(attempt!==liveAttempt){liveStream.getTracks().forEach(track=>track.stop());liveStream=null;return;}
       const idToken=await user.getIdToken();
-      const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,language:voiceLanguage.value,voiceName:document.getElementById("ijm-live-voice").value,studyMemory:String(readLocal(memoryKey(),"")||"").slice(0,2500),history:history.slice(-8).map(item=>({role:item.role,text:String(item.text||"").slice(0,700)}))}),credentials:"omit"});
+      const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,level:level.value,language:voiceLanguage.value,voiceName:document.getElementById("ijm-live-voice").value,studyMemory:String(readLocal(memoryKey(),"")||"").slice(0,2500),history:history.slice(-8).map(item=>({role:item.role,text:String(item.text||"").slice(0,700)}))}),credentials:"omit"});
       const tokenData=await response.json().catch(()=>({}));
       if(attempt!==liveAttempt)return;
       if(!response.ok||!tokenData.token)throw new Error(tokenData.error||"Could not start Live voice ("+response.status+").");
