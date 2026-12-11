@@ -229,8 +229,11 @@
   function renderQuizHistory(){
     if(currentUid()==="guest"){quizHistoryBox.textContent="Sign in to keep a local history of your practice scores.";return;}
     const rows=readLocal(quizResultsKey(),[]); quizHistoryBox.replaceChildren();
-    const heading=document.createElement("strong"); heading.textContent="Recent practice results"; quizHistoryBox.appendChild(heading);
+    const heading=document.createElement("strong"); heading.textContent="Your practice stats"; quizHistoryBox.appendChild(heading);
     if(!Array.isArray(rows)||!rows.length){const empty=document.createElement("p");empty.textContent="No completed quizzes yet.";quizHistoryBox.appendChild(empty);return;}
+    const attempts=rows.length, total=rows.reduce((sum,x)=>sum+(Number(x.total)||0),0), earned=rows.reduce((sum,x)=>sum+(Number(x.score)||0),0);
+    const summary=document.createElement("p"); summary.style.cssText="margin:5px 0 9px;color:var(--muted)"; summary.textContent=attempts+" quizzes · "+(total?Math.round(earned/total*100):0)+"% overall accuracy · "+earned+"/"+total+" correct"; quizHistoryBox.appendChild(summary);
+    const recentTitle=document.createElement("strong"); recentTitle.textContent="Recent attempts"; quizHistoryBox.appendChild(recentTitle);
     rows.slice(0,10).forEach(row=>{const line=document.createElement("div");line.style.cssText="padding:6px 0;border-bottom:1px solid var(--border)";const when=new Date(row.date);line.textContent=(row.subject||"Subject")+" · "+(row.chapter||"General")+" — "+row.score+"/"+row.total+" ("+row.percentage+"%) · "+(isNaN(when.getTime())?"":when.toLocaleDateString());quizHistoryBox.appendChild(line);});
   }
   function saveQuizResult(result){
