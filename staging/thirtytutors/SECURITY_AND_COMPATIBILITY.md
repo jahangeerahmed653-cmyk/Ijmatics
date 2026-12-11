@@ -43,7 +43,11 @@ Official Render references: [Free instance limitations](https://render.com/docs/
 
 ## Current state
 
-- Ijmatics iframe shell and URL configuration exist on `ai-tutor-reliability-staging`.
-- No ThirtyTutors Python server is deployed.
+- The upstream ThirtyTutors Python/FastAPI server is not deployed.
+- An original Ijmatics tutor client is implemented on `ai-tutor-reliability-staging` and uses the separate `janaiworker-staging` Worker.
+- The staging Worker has verified-student routes for text tutoring (`/student-tutor`) and Live token provisioning (`/student-live-token`). The permanent Gemini key remains a Cloudflare secret and is not in the repository or browser code.
+- Live voice uses short-lived Gemini ephemeral tokens, 16 kHz PCM WebSocket streaming, transcription, context compression and session-resumption handling. It has not yet been tested end-to-end on Android.
+- Local study memory, progress, quiz results, opt-in chats and backups remain on the student's device; they are not synced to D1/Firebase.
+- The current avatar is CSS-based, not a full 3D/ARKit avatar.
 - No API key, password, or private student data has been added to the repository.
-- No production site, Firebase data, Cloudflare Worker, or main branch has been changed.
+- No production site, production Worker, Firebase production data, or main branch has been changed.
