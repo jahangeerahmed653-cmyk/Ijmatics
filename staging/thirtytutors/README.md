@@ -11,14 +11,14 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 - Browser fallback voice input uses SpeechRecognition where supported. The student starts the microphone manually, reviews the transcript, then submits it.
 - Live voice mode uses the Gemini Live API over a WebSocket for bidirectional audio streaming. The staging Worker authenticates the Firebase student and issues a short-lived, single-use Gemini ephemeral token; the long-lived Gemini API key stays server-side. Live audio uses a 16 kHz PCM microphone stream and plays the model's native audio output. Session resumption handles are retained in memory and used to reconnect when the service closes a WebSocket, within the ephemeral token's validity window.
 - Browser speech synthesis can read the tutor's latest answer aloud. A stop control is provided.
-- An original lightweight 2D CSS avatar animates distinct idle, listening, thinking and speaking states. Its mouth animation follows browser speech activity; it is not a 3D model, ARKit avatar or phoneme-accurate lip-sync.
+- An original CSS avatar animates idle, listening, thinking and speaking states. Its mouth responds to Live audio amplitude; fallback browser speech uses a simple speaking animation. It is not a full 3D model or ARKit/phoneme-accurate avatar.
 - Voice language options are Urdu, English and Sindhi; actual availability depends on the browser and installed speech services.
 - The browser may process speech outside Ijmatics. Voice input is not continuously active.
 - Study memory and revised-chapter progress are stored in browser local storage, keyed to the signed-in Firebase UID. They are device-local and do not sync to other devices or the server.
 - Saved study memory is included as limited conversation context in later tutor requests. The student can view and clear it.
 - The interactive quiz engine requests five MCQs from the tutor, validates the returned JSON structure, presents one question at a time, marks answers, explains them, calculates a score, and stores the latest 30 results in browser local storage for the signed-in UID. Detailed question-level answers and explanations can be reviewed after each attempt. This is a practice tool, not a secure examination. Results remain device-local and are not submitted to the LMS or visible to admins.
 - The student chat is not written to Firebase or server-side persistent storage. Students can opt in to saving up to 20 chat sessions on the current device, reopen them, start a new chat, or delete all saved chats. Chat saving is off by default.
-- Students can export study notes as TXT and back up/restore study memory, chapter progress, quiz results and saved conversations as JSON. Restore checks that the backup belongs to the currently signed-in Firebase UID. Backups remain local files unless the student chooses to share them.
+- Students can export study notes as TXT, back up/restore study memory, chapter progress, quiz results and saved conversations as JSON, or clear all local tutor data with one control. Restore checks that the backup belongs to the currently signed-in Firebase UID. Backups remain local files unless the student chooses to share them.
 - The quiz page displays recent completed attempts and overall accuracy from the saved local results.
 - The staging tutor endpoint does not expose admin tools or modify website records. The existing admin-only `/chat` route remains separate.
 
@@ -46,6 +46,7 @@ The Worker staging origin allowlist includes the staging site origin. Do not add
 7. Generate an interactive 5-MCQ quiz, answer all questions, and confirm scoring and recent-results history.
 8. Export notes, download a backup, then restore it while signed in to the same account.
 9. Confirm the avatar changes state during microphone input, AI processing and spoken playback.
+10. Test Clear all tutor data and confirm device-local data is removed.
 
 A live Android student test has not yet been performed. Do not describe the feature as fully end-to-end tested until this checklist is completed.
 
