@@ -4,7 +4,7 @@
 
 This is an original Ijmatics implementation inspired by publicly documented study-tutor features. The ThirtyTutors application itself is not being deployed or copied.
 
-- The student selects Physics, Chemistry, Biology or Logical Reasoning and a chapter.
+- The student selects Physics, Chemistry, Biology or Logical Reasoning, a chapter and a learning level (basic, Class XII + MDCAT, or MDCAT challenge).
 - Text questions go to the staging Worker endpoint: `https://janaiworker-staging.jahangeerahmedu.workers.dev/student-tutor`.
 - The Worker validates the Firebase ID token and requires a verified email.
 - Gemini is called server-side; no Gemini key is exposed in browser JavaScript.
