@@ -29,6 +29,13 @@
     '#ijm-tutor-status{font-size:11px;color:var(--muted)}',
     '@media(max-width:520px){#ijm-tutor-controls{grid-template-columns:1fr} .ijm-tutor-msg{max-width:98%}}',
     '</style>',
+    '<div class="card" id="ijm-study-memory" style="max-width:850px;margin:12px 0;padding:14px">',
+    ' <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><strong>My study memory & progress</strong><span id="ijm-progress-count" style="font-size:12px;color:var(--muted)">0 chapters revised</span></div>',
+    ' <p style="font-size:11px;color:var(--muted);margin:6px 0">Saved on this device only (not synced to the cloud). Add a short note you want the tutor to remember.</p>',
+    ' <textarea id="ijm-memory-notes" maxlength="2500" placeholder="Example: I understand AC resonance, but need more practice with impedance…" style="width:100%;min-height:65px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text);font:inherit"></textarea>',
+    ' <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" id="ijm-memory-save" type="button">Save study memory</button><button class="btn btn-secondary" id="ijm-memory-clear" type="button">Clear memory</button><button class="btn btn-secondary" id="ijm-mark-revised" type="button">Mark chapter revised</button><button class="btn btn-secondary" id="ijm-quiz-start" type="button">Start 5 MCQ practice</button></div>',
+    ' <div id="ijm-memory-status" aria-live="polite" style="font-size:11px;color:var(--muted);margin-top:7px"></div>',
+    '</div>'
     '<div class="card" id="ijm-tutor-card">',
     ' <div id="ijm-tutor-controls">',
     '  <div><label for="ijm-tutor-subject">Subject</label><select id="ijm-tutor-subject"><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Logical Reasoning</option></select></div>',
@@ -55,6 +62,19 @@
   const resetButton = document.getElementById("ijm-tutor-reset");
   let history = [];
   let busy = false;
+  const memoryBox = document.getElementById("ijm-memory-notes");
+  const memoryStatus = document.getElementById("ijm-memory-status");
+  const progressCount = document.getElementById("ijm-progress-count");
+  function currentUid(){ const u=typeof signedInUser!=="undefined"?signedInUser:null; return u&&u.uid?String(u.uid):"guest"; }
+  function memoryKey(){ return "ijmTutorStudyMemory_v1_"+currentUid(); }
+  function progressKey(){ return "ijmTutorProgress_v1_"+currentUid(); }
+  function readLocal(key,fallback){ try { const value=JSON.parse(localStorage.getItem(key)||"null"); return value===null?fallback:value; } catch(_){ return fallback; } }
+  function loadStudyData(){ memoryBox.value=String(readLocal(memoryKey(),"")||""); const items=readLocal(progressKey(),[]); progressCount.textContent=(Array.isArray(items)?items.length:0)+" chapters revised"; }
+  document.getElementById("ijm-memory-save").addEventListener("click",()=>{ if(currentUid()==="guest"){memoryStatus.textContent="Sign in to save your study memory on this device.";return;} try{localStorage.setItem(memoryKey(),memoryBox.value.trim().slice(0,2500));memoryStatus.textContent="Study memory saved on this device."; }catch(_){memoryStatus.textContent="Could not save. Check browser storage settings.";}});
+  document.getElementById("ijm-memory-clear").addEventListener("click",()=>{ try{localStorage.removeItem(memoryKey());memoryBox.value="";memoryStatus.textContent="Study memory cleared from this device."; }catch(_){memoryStatus.textContent="Could not clear browser storage.";}});
+  document.getElementById("ijm-mark-revised").addEventListener("click",()=>{ if(currentUid()==="guest"){memoryStatus.textContent="Sign in to track your progress.";return;} if(!chapter.value){memoryStatus.textContent="Select a chapter first.";return;} const items=readLocal(progressKey(),[]); const key=subject.value+"|"+chapter.value; if(!items.includes(key))items.push(key); try{localStorage.setItem(progressKey(),JSON.stringify(items));progressCount.textContent=items.length+" chapters revised";memoryStatus.textContent="Marked "+chapter.value+" as revised."; }catch(_){memoryStatus.textContent="Could not update progress.";}});
+  document.getElementById("ijm-quiz-start").addEventListener("click",()=>{ input.value="Create a 5-question MDCAT practice quiz for "+subject.value+(chapter.value?" — "+chapter.value:"")+". Ask one MCQ at a time, wait for my answer, mark it, explain briefly, keep score, and then give me a final result with weak topics. Use Sindh Board / MDCAT level and do not repeat questions in this quiz."; input.focus(); memoryStatus.textContent="Quiz prompt ready. Tap Ask tutor to begin."; });
+  loadStudyData();
 
   function chaptersFor(name) {
     try {
@@ -108,6 +128,8 @@
       return;
     }
     const previousHistory = history.slice(-8);
+    const savedMemory = currentUid()==="guest" ? "" : String(readLocal(memoryKey(),"")||"").trim();
+    const questionForTutor = savedMemory ? "Student saved study memory (use only if relevant): "+savedMemory+"\n\nCurrent question: "+question : question;
     input.value = "";
     addMessage("user", question);
     history.push({ role: "user", text: question });
@@ -120,7 +142,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
         body: JSON.stringify({
-          message: question,
+          message: questionForTutor,
           subject: subject.value,
           chapter: chapter.value,
           history: previousHistory
@@ -179,6 +201,7 @@
   stopMicButton.addEventListener("click", () => { if(recognition) recognition.stop(); });
   stopSpeechButton.addEventListener("click", stopSpeaking);
   subject.addEventListener("change", refreshChapters);
+  chapter.addEventListener("change", () => { memoryStatus.textContent = ""; });
   form.addEventListener("submit", sendQuestion);
   resetButton.addEventListener("click", () => {
     if (busy) return;
