@@ -127,9 +127,9 @@
       setStatus("Please verify your email before using the tutor.", true);
       return;
     }
-    const previousHistory = history.slice(-8);
     const savedMemory = currentUid()==="guest" ? "" : String(readLocal(memoryKey(),"")||"").trim();
-    const questionForTutor = savedMemory ? "Student saved study memory (use only if relevant): "+savedMemory+"\n\nCurrent question: "+question : question;
+    const memoryContext = savedMemory ? [{role:"user",text:"Student saved study memory (use only if relevant): "+savedMemory}] : [];
+    const previousHistory = memoryContext.concat(history).slice(-8);
     input.value = "";
     addMessage("user", question);
     history.push({ role: "user", text: question });
@@ -142,7 +142,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
         body: JSON.stringify({
-          message: questionForTutor,
+          message: question,
           subject: subject.value,
           chapter: chapter.value,
           history: previousHistory
