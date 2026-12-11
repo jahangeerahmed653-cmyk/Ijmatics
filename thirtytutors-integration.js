@@ -68,6 +68,7 @@
     '  <div><label for="ijm-tutor-subject">Subject</label><select id="ijm-tutor-subject"><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Logical Reasoning</option></select></div>',
     '  <div><label for="ijm-tutor-chapter">Chapter</label><select id="ijm-tutor-chapter"><option value="">General / choose chapter</option></select></div>',
     '  <div><label for="ijm-tutor-level">Learning level</label><select id="ijm-tutor-level"><option value="Class XII + MDCAT">Class XII + MDCAT</option><option value="Basic concept">Basic concept</option><option value="MDCAT challenge">MDCAT challenge</option></select></div>',
+    '  <div><label for="ijm-tutor-mode">Learning mode</label><select id="ijm-tutor-mode"><option value="Explain concept">Explain concept</option><option value="Worked example">Worked example</option><option value="Oral MCQ practice">Oral MCQ practice</option><option value="Quick revision">Quick revision</option></select></div>',
     ' </div>',
     ' <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px 0"><label for="ijm-chat-history" style="font-size:12px">Saved chats</label><select id="ijm-chat-history" style="max-width:100%;padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text)"><option value="">Current conversation</option></select><label style="font-size:11px;display:flex;align-items:center;gap:5px"><input id="ijm-chat-save-toggle" type="checkbox"> Save chats on this device</label></div>',
     ' <div id="ijm-tutor-messages" role="log" aria-live="polite"></div>',
@@ -84,6 +85,7 @@
   const subject = document.getElementById("ijm-tutor-subject");
   const chapter = document.getElementById("ijm-tutor-chapter");
   const level = document.getElementById("ijm-tutor-level");
+  const learningMode = document.getElementById("ijm-tutor-mode");
   const messages = document.getElementById("ijm-tutor-messages");
   const form = document.getElementById("ijm-tutor-compose");
   const input = document.getElementById("ijm-tutor-input");
@@ -268,6 +270,7 @@
           subject: subject.value,
           chapter: chapter.value,
           level: level.value,
+          mode: learningMode.value,
           history: previousHistory
         }),
         credentials: "omit"
@@ -535,7 +538,7 @@
       liveAudioContext=new AudioContextClass();await liveAudioContext.resume();if(attempt!==liveAttempt)return;
       liveStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(attempt!==liveAttempt){liveStream.getTracks().forEach(track=>track.stop());liveStream=null;return;}
       const idToken=await user.getIdToken();
-      const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,level:level.value,language:voiceLanguage.value,voiceName:document.getElementById("ijm-live-voice").value,studyMemory:String(readLocal(memoryKey(),"")||"").slice(0,2500),history:history.slice(-8).map(item=>({role:item.role,text:String(item.text||"").slice(0,700)}))}),credentials:"omit"});
+      const response=await fetch(liveTokenEndpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({subject:subject.value,chapter:chapter.value,level:level.value,mode:learningMode.value,language:voiceLanguage.value,voiceName:document.getElementById("ijm-live-voice").value,studyMemory:String(readLocal(memoryKey(),"")||"").slice(0,2500),history:history.slice(-8).map(item=>({role:item.role,text:String(item.text||"").slice(0,700)}))}),credentials:"omit"});
       const tokenData=await response.json().catch(()=>({}));
       if(attempt!==liveAttempt)return;
       if(!response.ok||!tokenData.token)throw new Error(tokenData.error||"Could not start Live voice ("+response.status+").");
