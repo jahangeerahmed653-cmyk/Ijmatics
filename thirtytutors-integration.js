@@ -252,7 +252,7 @@
     }
     const savedMemory = currentUid()==="guest" ? "" : String(readLocal(memoryKey(),"")||"").trim();
     const memoryContext = savedMemory ? [{role:"user",text:"Student saved study memory (use only if relevant): "+savedMemory}] : [];
-    const previousHistory = memoryContext.concat(history).slice(-8);
+    const previousHistory = memoryContext.length ? memoryContext.concat(history.slice(-7)) : history.slice(-8);
     input.value = "";
     addMessage("user", question);
     history.push({ role: "user", text: question });
@@ -271,7 +271,7 @@
           chapter: chapter.value,
           level: level.value,
           mode: learningMode.value,
-          history: previousHistory
+          history: previousHistory.map(item=>({role:item.role,text:String(item.text||"").slice(0,1200)}))
         }),
         credentials: "omit"
       });
