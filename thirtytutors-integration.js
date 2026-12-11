@@ -35,6 +35,8 @@
       status.className = "notice";
       return;
     }
+    frame.setAttribute("allow", "microphone; autoplay");
+    frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     frame.src = url + "/";
     frame.hidden = false;
     frame.style.display = "block";
