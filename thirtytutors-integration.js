@@ -13,7 +13,7 @@
   page.innerHTML = [
     '<h1 class="title">MDCAT AI Tutor</h1>',
     '<p class="subtitle">Ask Physics, Chemistry, Biology and Logical Reasoning questions.</p>',
-    '<div class="notice">Free AI study tutor for MDCAT practice. Gemini free-tier quotas may apply. Browser voice and animated avatar are supported where available. Chat is not saved to Ijmatics.</div>',
+    '<div class="notice">Free AI study tutor for MDCAT practice. Gemini free-tier quotas may apply. Browser voice and animated avatar are supported where available. Chat saving is optional and stays on this device.</div>',
     '<style>',
     '#ijm-tutor-card{max-width:850px;padding:0;overflow:hidden}',
     '#ijm-avatar-panel{max-width:850px;margin:12px 0;padding:14px;display:flex;align-items:center;gap:14px}',
@@ -62,12 +62,13 @@
     '  <div><label for="ijm-tutor-subject">Subject</label><select id="ijm-tutor-subject"><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Logical Reasoning</option></select></div>',
     '  <div><label for="ijm-tutor-chapter">Chapter</label><select id="ijm-tutor-chapter"><option value="">General / choose chapter</option></select></div>',
     ' </div>',
+    ' <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px 0"><label for="ijm-chat-history" style="font-size:12px">Saved chats</label><select id="ijm-chat-history" style="max-width:100%;padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text)"><option value="">Current conversation</option></select><label style="font-size:11px;display:flex;align-items:center;gap:5px"><input id="ijm-chat-save-toggle" type="checkbox"> Save chats on this device</label></div>',
     ' <div id="ijm-tutor-messages" role="log" aria-live="polite"></div>',
     ' <form id="ijm-tutor-compose">',
     '  <label for="ijm-tutor-input" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px">Your question</label>',
     '  <textarea id="ijm-tutor-input" maxlength="4000" placeholder="Example: Explain capacitive reactance in easy Urdu with one example…"></textarea>',
     '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><label for="ijm-voice-language">Voice language</label><select id="ijm-voice-language"><option value="ur-PK">Urdu</option><option value="en-US">English</option><option value="sd-PK">Sindhi (if supported)</option></select></div>',
-'  <div id="ijm-tutor-actions"><button class="btn" id="ijm-tutor-send" type="submit">Ask tutor</button><button class="btn btn-secondary" id="ijm-tutor-mic" type="button">Speak question</button><button class="btn btn-secondary" id="ijm-tutor-stop-mic" type="button" disabled>Stop mic</button><button class="btn btn-secondary" id="ijm-tutor-stop-speech" type="button">Stop voice</button><button class="btn btn-secondary" id="ijm-tutor-reset" type="button">Clear chat</button><span id="ijm-tutor-status" aria-live="polite">Ready.</span></div>',
+'  <div id="ijm-tutor-actions"><button class="btn" id="ijm-tutor-send" type="submit">Ask tutor</button><button class="btn btn-secondary" id="ijm-tutor-mic" type="button">Speak question</button><button class="btn btn-secondary" id="ijm-tutor-stop-mic" type="button" disabled>Stop mic</button><button class="btn btn-secondary" id="ijm-tutor-stop-speech" type="button">Stop voice</button><button class="btn btn-secondary" id="ijm-tutor-reset" type="button">New chat</button><span id="ijm-tutor-status" aria-live="polite">Ready.</span></div>',
 '  <p style="font-size:11px;color:var(--muted);margin:8px 0 0">Browser speech services may process audio outside Ijmatics. Microphone starts only when you tap Speak question.</p>',
     ' </form>',
     '</div>'
@@ -83,6 +84,50 @@
   const resetButton = document.getElementById("ijm-tutor-reset");
   let history = [];
   let busy = false;
+  let currentChatId = "chat-" + Date.now();
+  const chatHistorySelect = document.getElementById("ijm-chat-history");
+  const chatSaveToggle = document.getElementById("ijm-chat-save-toggle");
+  function chatsKey(){ return "ijmTutorChats_v1_"+currentUid(); }
+  function readChats(){ const rows=readLocal(chatsKey(),[]); return Array.isArray(rows)?rows.filter(x=>x&&typeof x.id==="string"&&Array.isArray(x.history)):[]; }
+  function renderSavedChats(){
+    const rows=readChats(), selected=currentChatId;
+    chatHistorySelect.replaceChildren();
+    const current=document.createElement("option"); current.value=""; current.textContent="Current conversation"; chatHistorySelect.appendChild(current);
+    rows.forEach(row=>{const option=document.createElement("option");option.value=row.id;option.textContent=(row.title||"Saved chat").slice(0,55);chatHistorySelect.appendChild(option);});
+    chatHistorySelect.value=rows.some(x=>x.id===selected)?selected:"";
+  }
+  function saveCurrentChat(){
+    if(!chatSaveToggle.checked||currentUid()==="guest")return;
+    const userMessages=history.filter(x=>x.role==="user");
+    if(!userMessages.length)return;
+    const rows=readChats();
+    const row={id:currentChatId,title:String(userMessages[0].text||"New conversation").slice(0,55),updatedAt:new Date().toISOString(),history:history.slice(-30).map(x=>({role:x.role,text:String(x.text||"").slice(0,4000)}))};
+    const index=rows.findIndex(x=>x.id===currentChatId);
+    if(index>=0)rows[index]=row;else rows.unshift(row);
+    try{localStorage.setItem(chatsKey(),JSON.stringify(rows.slice(0,20)));renderSavedChats();}catch(_){setStatus("Chat could not be saved. Browser storage may be full.",true);}
+  }
+  function loadSavedChat(id){
+    const row=readChats().find(x=>x.id===id); if(!row)return;
+    currentChatId=row.id; history=row.history.slice(-30); messages.replaceChildren();
+    history.forEach(item=>addMessage(item.role,item.text));
+    renderSavedChats(); setStatus("Saved conversation opened.");
+  }
+  function startNewChat(){
+    if(busy)return;
+    stopSpeaking(); if(recognition)recognition.abort();
+    history=[]; currentChatId="chat-"+Date.now()+"-"+Math.random().toString(36).slice(2,7);
+    messages.replaceChildren();
+    addMessage("model","Assalam-o-Alaikum! Select your subject and chapter, then ask your MDCAT question. I can explain in simple Urdu or English.");
+    renderSavedChats(); setStatus("New chat started.");
+  }
+  chatSaveToggle.checked=readLocal("ijmTutorSaveChats_v1_"+currentUid(),false)===true;
+  chatSaveToggle.addEventListener("change",()=>{
+    try{localStorage.setItem("ijmTutorSaveChats_v1_"+currentUid(),JSON.stringify(chatSaveToggle.checked));}catch(_){}
+    if(chatSaveToggle.checked){saveCurrentChat();setStatus("Device chat saving enabled.");}
+    else setStatus("Device chat saving disabled. Existing saved chats remain until cleared.");
+  });
+  chatHistorySelect.addEventListener("change",()=>{if(chatHistorySelect.value)loadSavedChat(chatHistorySelect.value);});
+  renderSavedChats();
   const memoryBox = document.getElementById("ijm-memory-notes");
   const memoryStatus = document.getElementById("ijm-memory-status");
   const progressCount = document.getElementById("ijm-progress-count");
@@ -204,7 +249,8 @@
       if (!reply) throw new Error("Tutor returned an empty response. Please try again.");
       addMessage("model", reply);
       history.push({ role: "model", text: reply });
-      history = history.slice(-10);
+      history = history.slice(-30);
+      saveCurrentChat();
       setStatus("Ready.");
       speakReply();
     } catch (error) {
@@ -358,14 +404,7 @@
   subject.addEventListener("change", refreshChapters);
   chapter.addEventListener("change", () => { memoryStatus.textContent = ""; });
   form.addEventListener("submit", sendQuestion);
-  resetButton.addEventListener("click", () => {
-    if (busy) return;
-    stopSpeaking(); if (recognition) recognition.abort();
-    history = [];
-    messages.replaceChildren();
-    addMessage("model", "Assalam-o-Alaikum! Select your subject and chapter, then ask your MDCAT question. I can explain in simple Urdu or English.");
-    setStatus("New chat started.");
-  });
+  resetButton.addEventListener("click", startNewChat);
   refreshChapters();
   addMessage("model", "Assalam-o-Alaikum! Select your subject and chapter, then ask your MDCAT question. I can explain in simple Urdu or English.");
 })();
