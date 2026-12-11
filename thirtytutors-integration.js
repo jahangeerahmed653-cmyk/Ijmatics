@@ -431,7 +431,7 @@
   const liveTokenEndpoint="https://janaiworker-staging.jahangeerahmedu.workers.dev/student-live-token";
   let liveSocket=null, liveStream=null, liveAudioContext=null, liveMicSource=null, liveProcessor=null;
   let liveNextPlayTime=0, liveOutputSources=[], liveAssistantBubble=null, liveAssistantBody=null, liveAssistantText="";
-  let liveStopping=false, liveStarting=false, liveMuted=false, liveAttempt=0, liveEphemeralToken="", liveModelName="gemini-3.8-live", liveTokenExpiry=0, liveResumptionHandle="", liveResumeCount=0, liveResumeTimer=null;
+  let liveStopping=false, liveStarting=false, liveMuted=false, liveAttempt=0, liveEphemeralToken="", liveModelName="gemini-3.1-flash-live-preview", liveTokenExpiry=0, liveResumptionHandle="", liveResumeCount=0, liveResumeTimer=null;
   function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));return btoa(binary);}
   function downsamplePcm16(buffer,inputRate,outputRate){
     const ratio=inputRate/outputRate, length=Math.floor(buffer.length/ratio), pcm=new Int16Array(length);
