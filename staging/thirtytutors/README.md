@@ -17,6 +17,8 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 - Saved study memory is included as limited conversation context in later tutor requests. The student can view and clear it.
 - The interactive quiz engine requests five MCQs from the tutor, validates the returned JSON structure, presents one question at a time, marks answers, explains them, calculates a score, and stores the latest 30 results in browser local storage for the signed-in UID. Results remain device-local and are not submitted to the LMS or visible to admins.
 - The student chat is not written to Firebase or server-side persistent storage.
+- Students can export study notes as TXT and back up/restore study memory, chapter progress and quiz results as JSON. Restore checks that the backup belongs to the currently signed-in Firebase UID. Backups remain local files unless the student chooses to share them.
+- The quiz page displays recent completed attempts and overall accuracy from the saved local results.
 - The staging tutor endpoint does not expose admin tools or modify website records. The existing admin-only `/chat` route remains separate.
 
 ## Zero-cost conditions
@@ -40,7 +42,9 @@ The Worker staging origin allowlist includes the staging site origin. Do not add
 4. Test spoken reply and Stop voice.
 5. Save a short study memory, reload the page, and confirm it remains on that device.
 6. Mark a chapter revised, reload, and confirm the count remains.
-7. Start the guided 5-MCQ practice prompt.
+7. Generate an interactive 5-MCQ quiz, answer all questions, and confirm scoring and recent-results history.
+8. Export notes, download a backup, then restore it while signed in to the same account.
+9. Confirm the avatar changes state during microphone input, AI processing and spoken playback.
 
 A live Android student test has not yet been performed. Do not describe the feature as fully end-to-end tested until this checklist is completed.
 
