@@ -14,7 +14,7 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 - The browser may process speech outside Ijmatics. Voice input is not continuously active.
 - Study memory and revised-chapter progress are stored in browser local storage, keyed to the signed-in Firebase UID. They are device-local and do not sync to other devices or the server.
 - Saved study memory is included as limited conversation context in later tutor requests. The student can view and clear it.
-- The 5-MCQ practice control starts a guided quiz conversation with the tutor. It is not yet a separate scored quiz engine or saved test result.
+- The interactive quiz engine requests five MCQs from the tutor, validates the returned JSON structure, presents one question at a time, marks answers, explains them, calculates a score, and stores the latest 30 results in browser local storage for the signed-in UID. Results remain device-local and are not submitted to the LMS or visible to admins.
 - The student chat is not written to Firebase or server-side persistent storage.
 - The staging tutor endpoint does not expose admin tools or modify website records. The existing admin-only `/chat` route remains separate.
 
@@ -48,5 +48,5 @@ A live Android student test has not yet been performed. Do not describe the feat
 - Full-duplex Gemini Live speech-to-speech.
 - Talking 3D avatar, lip-sync and animated facial expressions.
 - Server-synced student memory across devices.
-- Dedicated interactive quiz engine with automatic scoring and saved results.
+- Server-synced quiz results, admin-visible analytics and integration with the LMS test manager.
 - Multiple student profiles, downloadable notes and backup/restore.
