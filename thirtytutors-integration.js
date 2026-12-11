@@ -26,7 +26,7 @@
     '#ijm-avatar-mouth{position:absolute;left:23px;top:31px;width:12px;height:4px;border-radius:0 0 10px 10px;background:#087b83;transform-origin:center center;transform:scaleY(var(--ijm-mouth-open,1))}',
     '#ijm-avatar.speaking #ijm-avatar-mouth{animation:ijmLip .22s ease-in-out infinite alternate} #ijm-avatar.speaking #ijm-avatar-face{animation:ijmBob .45s ease-in-out infinite alternate}',
     '@keyframes ijmBob{from{transform:translateZ(9px) rotateX(-5deg) translateY(0)}to{transform:translateZ(9px) rotateX(-5deg) translateY(-2px)}}',
-    '#ijm-avatar.listening #ijm-avatar-eyes{transform:scale(1.12)} #ijm-avatar.thinking #ijm-avatar-eyes{transform:translateY(2px) scaleY(.8)}',
+    '#ijm-avatar.listening #ijm-avatar-eyes{transform:scale(1.12)} #ijm-avatar.thinking #ijm-avatar-eyes{transform:translateY(2px) scaleY(.8)} #ijm-avatar.happy #ijm-avatar-mouth{height:8px;border-radius:0 0 12px 12px;background:#087b83}',
     '#ijm-avatar.thinking{animation:ijmThink 1s ease-in-out infinite alternate}',
     '#ijm-avatar.listening{box-shadow:0 0 0 7px #12a89d22,0 4px 16px #007b8326}',
     '@keyframes ijmLip{from{height:3px}to{height:13px}}',
@@ -222,8 +222,8 @@
   const avatarState=document.getElementById("ijm-avatar-state");
   const avatarHint=document.getElementById("ijm-avatar-hint");
   function setAvatarState(state){
-    avatar.classList.remove("idle","listening","thinking","speaking"); avatar.classList.add(state);
-    const labels={idle:["Tutor is ready","Ask a question or tap the microphone."],listening:["Listening…","Speak clearly; your transcript will appear for review."],thinking:["Thinking…","Preparing an explanation for your question."],speaking:["Speaking…","The animated mouth follows speech activity."]};
+    avatar.classList.remove("idle","listening","thinking","speaking","happy"); avatar.classList.add(state);
+    const labels={idle:["Tutor is ready","Ask a question or tap the microphone."],listening:["Listening…","Speak clearly; your transcript will appear for review."],thinking:["Thinking…","Preparing an explanation for your question."],speaking:["Speaking…","The animated mouth follows speech activity."],happy:["Great work!","That answer was correct. Keep learning at your own pace."]};
     const item=labels[state]||labels.idle; avatarState.textContent=item[0]; avatarHint.textContent=item[1];
     if(state!=="speaking")avatar.style.setProperty("--ijm-mouth-open","1");
   }
@@ -378,6 +378,7 @@
   }
   function renderQuizQuestion(){
     const q=activeQuiz.questions[activeQuiz.index];
+    setAvatarState("idle");
     quizProgress.textContent="Question "+(activeQuiz.index+1)+" of "+activeQuiz.questions.length+" · Score "+activeQuiz.score;
     quizContent.innerHTML="";
     const heading=document.createElement("p"); heading.style.fontWeight="700"; heading.textContent=(activeQuiz.index+1)+". "+q.question; quizContent.appendChild(heading);
@@ -394,6 +395,7 @@
       if(!selected){quizProgress.textContent="Choose an option first.";return;}
       const chosen=Number(selected.value), correct=chosen===q.answer;
       if(correct) activeQuiz.score++;
+      setAvatarState(correct?"happy":"thinking");
       activeQuiz.answers.push({question:q.question,options:q.options,chosen,correctAnswer:q.answer,correct,topic:q.topic,difficulty:q.difficulty,explanation:q.explanation});
       const feedback=document.createElement("div"); feedback.style.cssText="padding:10px;margin-top:10px;border-radius:8px;background:var(--bg)";
       feedback.textContent=(correct?"Correct! ":"Not quite. Correct answer: "+String.fromCharCode(65+q.answer)+". ")+(q.explanation||"");
@@ -414,6 +416,7 @@
   function finishQuiz(){
     const result={date:new Date().toISOString(),subject:activeQuiz.subject,chapter:activeQuiz.chapter,score:activeQuiz.score,total:5,percentage:activeQuiz.score*20,answers:activeQuiz.answers};
     saveQuizResult(result);
+    setAvatarState(result.score>=3?"happy":"thinking");
     renderQuizHistory();
     quizProgress.textContent="Completed · "+result.score+"/5 ("+result.percentage+"%)";
     quizContent.innerHTML="";
