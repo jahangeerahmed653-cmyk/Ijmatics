@@ -9,14 +9,14 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 - The Worker validates the Firebase ID token and requires a verified email.
 - Gemini is called server-side; no Gemini key is exposed in browser JavaScript.
 - Browser fallback voice input uses SpeechRecognition where supported. The student starts the microphone manually, reviews the transcript, then submits it.
-- Live voice mode uses the Gemini Live API over a WebSocket for bidirectional audio streaming. The staging Worker authenticates the Firebase student and issues a short-lived, single-use Gemini ephemeral token; the long-lived Gemini API key stays server-side. Live audio uses a 16 kHz PCM microphone stream and plays the model's native audio output.
+- Live voice mode uses the Gemini Live API over a WebSocket for bidirectional audio streaming. The staging Worker authenticates the Firebase student and issues a short-lived, single-use Gemini ephemeral token; the long-lived Gemini API key stays server-side. Live audio uses a 16 kHz PCM microphone stream and plays the model's native audio output. Session resumption handles are retained in memory and used to reconnect when the service closes a WebSocket, within the ephemeral token's validity window.
 - Browser speech synthesis can read the tutor's latest answer aloud. A stop control is provided.
 - An original lightweight 2D CSS avatar animates distinct idle, listening, thinking and speaking states. Its mouth animation follows browser speech activity; it is not a 3D model, ARKit avatar or phoneme-accurate lip-sync.
 - Voice language options are Urdu, English and Sindhi; actual availability depends on the browser and installed speech services.
 - The browser may process speech outside Ijmatics. Voice input is not continuously active.
 - Study memory and revised-chapter progress are stored in browser local storage, keyed to the signed-in Firebase UID. They are device-local and do not sync to other devices or the server.
 - Saved study memory is included as limited conversation context in later tutor requests. The student can view and clear it.
-- The interactive quiz engine requests five MCQs from the tutor, validates the returned JSON structure, presents one question at a time, marks answers, explains them, calculates a score, and stores the latest 30 results in browser local storage for the signed-in UID. Results remain device-local and are not submitted to the LMS or visible to admins.
+- The interactive quiz engine requests five MCQs from the tutor, validates the returned JSON structure, presents one question at a time, marks answers, explains them, calculates a score, and stores the latest 30 results in browser local storage for the signed-in UID. Detailed question-level answers and explanations can be reviewed after each attempt. This is a practice tool, not a secure examination. Results remain device-local and are not submitted to the LMS or visible to admins.
 - The student chat is not written to Firebase or server-side persistent storage. Students can opt in to saving up to 20 chat sessions on the current device, reopen them, start a new chat, or delete all saved chats. Chat saving is off by default.
 - Students can export study notes as TXT and back up/restore study memory, chapter progress, quiz results and saved conversations as JSON. Restore checks that the backup belongs to the currently signed-in Firebase UID. Backups remain local files unless the student chooses to share them.
 - The quiz page displays recent completed attempts and overall accuracy from the saved local results.
@@ -51,7 +51,7 @@ A live Android student test has not yet been performed. Do not describe the feat
 
 ## Not implemented yet
 
-- Automatic Live session resumption after the WebSocket connection reaches its time limit; students can stop and start a new Live session. Each Live session currently has a limited duration.
+- Full-duplex Live sessions still have provider-imposed duration and quota limits; session resumption is implemented but needs real Android testing.
 - Full 3D talking avatar, phoneme-accurate lip-sync, ARKit blendshapes and expressive facial animation. The current 2D CSS avatar is a lightweight approximation.
 - Server-synced student memory across devices.
 - Server-synced quiz results, admin-visible analytics and integration with the LMS test manager.
