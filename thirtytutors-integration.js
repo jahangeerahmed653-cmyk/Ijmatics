@@ -35,7 +35,11 @@
     ' <textarea id="ijm-memory-notes" maxlength="2500" placeholder="Example: I understand AC resonance, but need more practice with impedance…" style="width:100%;min-height:65px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text);font:inherit"></textarea>',
     ' <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" id="ijm-memory-save" type="button">Save study memory</button><button class="btn btn-secondary" id="ijm-memory-clear" type="button">Clear memory</button><button class="btn btn-secondary" id="ijm-mark-revised" type="button">Mark chapter revised</button><button class="btn btn-secondary" id="ijm-quiz-start" type="button">Start 5 MCQ practice</button></div>',
     ' <div id="ijm-memory-status" aria-live="polite" style="font-size:11px;color:var(--muted);margin-top:7px"></div>',
-    '</div>'
+    '</div>',
+    '<div class="card" id="ijm-quiz-panel" style="max-width:850px;margin:12px 0;padding:14px">',
+    ' <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><strong>Interactive MDCAT Quiz</strong><span id="ijm-quiz-progress" style="font-size:12px;color:var(--muted)">Not started</span></div>',
+    ' <div id="ijm-quiz-content" style="margin-top:10px"><p style="font-size:12px;color:var(--muted)">Generate five new MCQs for your selected subject and chapter. Your score is saved only on this device.</p><button class="btn" id="ijm-quiz-generate" type="button">Generate 5 MCQs</button></div>',
+    '</div>',
     '<div class="card" id="ijm-tutor-card">',
     ' <div id="ijm-tutor-controls">',
     '  <div><label for="ijm-tutor-subject">Subject</label><select id="ijm-tutor-subject"><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Logical Reasoning</option></select></div>',
@@ -73,7 +77,7 @@
   document.getElementById("ijm-memory-save").addEventListener("click",()=>{ if(currentUid()==="guest"){memoryStatus.textContent="Sign in to save your study memory on this device.";return;} try{localStorage.setItem(memoryKey(),memoryBox.value.trim().slice(0,2500));memoryStatus.textContent="Study memory saved on this device."; }catch(_){memoryStatus.textContent="Could not save. Check browser storage settings.";}});
   document.getElementById("ijm-memory-clear").addEventListener("click",()=>{ try{localStorage.removeItem(memoryKey());memoryBox.value="";memoryStatus.textContent="Study memory cleared from this device."; }catch(_){memoryStatus.textContent="Could not clear browser storage.";}});
   document.getElementById("ijm-mark-revised").addEventListener("click",()=>{ if(currentUid()==="guest"){memoryStatus.textContent="Sign in to track your progress.";return;} if(!chapter.value){memoryStatus.textContent="Select a chapter first.";return;} const items=readLocal(progressKey(),[]); const key=subject.value+"|"+chapter.value; if(!items.includes(key))items.push(key); try{localStorage.setItem(progressKey(),JSON.stringify(items));progressCount.textContent=items.length+" chapters revised";memoryStatus.textContent="Marked "+chapter.value+" as revised."; }catch(_){memoryStatus.textContent="Could not update progress.";}});
-  document.getElementById("ijm-quiz-start").addEventListener("click",()=>{ input.value="Create a 5-question MDCAT practice quiz for "+subject.value+(chapter.value?" — "+chapter.value:"")+". Ask one MCQ at a time, wait for my answer, mark it, explain briefly, keep score, and then give me a final result with weak topics. Use Sindh Board / MDCAT level and do not repeat questions in this quiz."; input.focus(); memoryStatus.textContent="Quiz prompt ready. Tap Ask tutor to begin."; });
+  document.getElementById("ijm-quiz-start").addEventListener("click",()=>{ document.getElementById("ijm-quiz-panel").scrollIntoView({behavior:"smooth",block:"center"}); generateQuiz(); });
   loadStudyData();
 
   function chaptersFor(name) {
@@ -167,6 +171,94 @@
       input.focus();
     }
   }
+
+
+  const quizContent = document.getElementById("ijm-quiz-content");
+  const quizProgress = document.getElementById("ijm-quiz-progress");
+  const quizGenerate = document.getElementById("ijm-quiz-generate");
+  let activeQuiz = null;
+  function quizResultsKey(){ return "ijmTutorQuizResults_v1_"+currentUid(); }
+  function saveQuizResult(result){
+    if(currentUid()==="guest") return;
+    const list=readLocal(quizResultsKey(),[]);
+    list.unshift(result);
+    try{localStorage.setItem(quizResultsKey(),JSON.stringify(list.slice(0,30)));}catch(_){}
+  }
+  function parseQuiz(text){
+    let s=String(text||"").trim().replace(/^\`\`\`(?:json)?\s*/i,"").replace(/\s*\`\`\`$/,"");
+    const start=s.indexOf("{"), end=s.lastIndexOf("}");
+    if(start<0||end<=start) throw new Error("AI response was not valid quiz JSON. Please try again.");
+    const obj=JSON.parse(s.slice(start,end+1));
+    const qs=Array.isArray(obj.questions)?obj.questions:[];
+    if(qs.length!==5) throw new Error("AI did not return exactly five questions. Please generate again.");
+    return qs.map((q,i)=>{
+      const options=Array.isArray(q.options)?q.options.map(x=>String(x)):[];
+      const answer=Number(q.answer);
+      if(!q.question||options.length!==4||!Number.isInteger(answer)||answer<0||answer>3) throw new Error("Question "+(i+1)+" has an invalid format. Please generate again.");
+      return {question:String(q.question),options,answer,explanation:String(q.explanation||"")};
+    });
+  }
+  function renderQuizQuestion(){
+    const q=activeQuiz.questions[activeQuiz.index];
+    quizProgress.textContent="Question "+(activeQuiz.index+1)+" of "+activeQuiz.questions.length+" · Score "+activeQuiz.score;
+    quizContent.innerHTML="";
+    const heading=document.createElement("p"); heading.style.fontWeight="700"; heading.textContent=(activeQuiz.index+1)+". "+q.question; quizContent.appendChild(heading);
+    q.options.forEach((option,i)=>{
+      const label=document.createElement("label");
+      label.style.cssText="display:flex;gap:9px;align-items:flex-start;padding:10px;margin:7px 0;border:1px solid var(--border);border-radius:9px;cursor:pointer";
+      const radio=document.createElement("input"); radio.type="radio"; radio.name="ijm-quiz-answer"; radio.value=String(i); radio.style.marginTop="4px";
+      const span=document.createElement("span"); span.textContent=String.fromCharCode(65+i)+") "+option;
+      label.append(radio,span); quizContent.appendChild(label);
+    });
+    const next=document.createElement("button"); next.className="btn"; next.type="button"; next.textContent="Submit answer";
+    next.addEventListener("click",()=>{
+      const selected=quizContent.querySelector('input[name="ijm-quiz-answer"]:checked');
+      if(!selected){quizProgress.textContent="Choose an option first.";return;}
+      const chosen=Number(selected.value), correct=chosen===q.answer;
+      if(correct) activeQuiz.score++;
+      activeQuiz.answers.push({chosen,correct});
+      const feedback=document.createElement("div"); feedback.style.cssText="padding:10px;margin-top:10px;border-radius:8px;background:var(--bg)";
+      feedback.textContent=(correct?"Correct! ":"Not quite. Correct answer: "+String.fromCharCode(65+q.answer)+". ")+(q.explanation||"");
+      quizContent.appendChild(feedback);
+      next.disabled=true;
+      const proceed=document.createElement("button"); proceed.className="btn btn-secondary"; proceed.type="button"; proceed.style.marginLeft="8px";
+      proceed.textContent=activeQuiz.index===4?"View result":"Next question";
+      proceed.addEventListener("click",()=>{
+        activeQuiz.index++;
+        if(activeQuiz.index<5) renderQuizQuestion();
+        else finishQuiz();
+      });
+      quizContent.appendChild(proceed);
+      quizProgress.textContent="Question "+(activeQuiz.index+1)+" checked · Score "+activeQuiz.score;
+    });
+    quizContent.appendChild(next);
+  }
+  function finishQuiz(){
+    const result={date:new Date().toISOString(),subject:activeQuiz.subject,chapter:activeQuiz.chapter,score:activeQuiz.score,total:5,percentage:activeQuiz.score*20};
+    saveQuizResult(result);
+    quizProgress.textContent="Completed · "+result.score+"/5 ("+result.percentage+"%)";
+    quizContent.innerHTML="";
+    const h=document.createElement("h3"); h.textContent="Quiz complete: "+result.score+"/5"; quizContent.appendChild(h);
+    const p=document.createElement("p"); p.textContent="Accuracy: "+result.percentage+"%. "+(result.score===5?"Excellent work!":result.score>=3?"Good effort. Review the explanations.":"Revise this chapter and try again."); quizContent.appendChild(p);
+    const again=document.createElement("button"); again.className="btn"; again.type="button"; again.textContent="Try another 5 MCQs"; again.addEventListener("click",generateQuiz); quizContent.appendChild(again);
+  }
+  async function generateQuiz(){
+    const user=typeof signedInUser!=="undefined"?signedInUser:null;
+    if(!user||user.emailVerified!==true){quizContent.textContent="Please sign in with a verified student account first.";return;}
+    if(busy){quizContent.textContent="Tutor is busy. Please wait.";return;}
+    busy=true; quizGenerate.disabled=true; quizProgress.textContent="Generating…"; quizContent.textContent="Preparing five new MCQs. Please wait.";
+    try{
+      const token=await user.getIdToken();
+      const prompt="Create exactly 5 original, non-repeated MDCAT MCQs for "+subject.value+(chapter.value?" chapter "+chapter.value:"")+" at Sindh Board Class XII level. Return ONLY valid JSON, no markdown, in this exact schema: {\"questions\":[{\"question\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"answer\":0,\"explanation\":\"...\"}]}. answer must be zero-based option index 0 to 3. Each question must have exactly four options, one unambiguous correct answer, and a concise accurate explanation. Vary concepts and difficulty.";
+      const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({message:prompt,subject:subject.value,chapter:chapter.value,history:[]}),credentials:"omit"});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok) throw new Error(data.error||"Quiz request failed ("+res.status+").");
+      activeQuiz={questions:parseQuiz(data.reply),index:0,score:0,answers:[],subject:subject.value,chapter:chapter.value};
+      renderQuizQuestion();
+    }catch(e){quizContent.textContent="Could not create quiz: "+(e.message||"Please try again.");quizProgress.textContent="Not started";}
+    finally{busy=false;quizGenerate.disabled=false;}
+  }
+  quizGenerate.addEventListener("click",generateQuiz);
 
   const micButton = document.getElementById("ijm-tutor-mic");
   const stopMicButton = document.getElementById("ijm-tutor-stop-mic");
