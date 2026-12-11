@@ -13,7 +13,7 @@
   page.innerHTML = [
     '<h1 class="title">MDCAT AI Tutor</h1>',
     '<p class="subtitle">Ask Physics, Chemistry, Biology and Logical Reasoning questions.</p>',
-    '<div class="notice">Free text-based AI tutor for MDCAT practice. It uses the available Gemini free-tier quota; limits may apply. This is not a voice tutor. Your chat stays in this open session and is not saved to Ijmatics.</div>',
+    '<div class="notice">Free AI study tutor for MDCAT practice. Gemini free-tier quotas may apply. Browser voice and animated avatar are supported where available. Chat is not saved to Ijmatics.</div>',
     '<style>',
     '#ijm-tutor-card{max-width:850px;padding:0;overflow:hidden}',
     '#ijm-avatar-panel{max-width:850px;margin:12px 0;padding:14px;display:flex;align-items:center;gap:14px}',
@@ -205,6 +205,14 @@
   const quizGenerate = document.getElementById("ijm-quiz-generate");
   let activeQuiz = null;
   function quizResultsKey(){ return "ijmTutorQuizResults_v1_"+currentUid(); }
+  const quizHistoryBox=document.getElementById("ijm-quiz-history");
+  function renderQuizHistory(){
+    if(currentUid()==="guest"){quizHistoryBox.textContent="Sign in to keep a local history of your practice scores.";return;}
+    const rows=readLocal(quizResultsKey(),[]); quizHistoryBox.replaceChildren();
+    const heading=document.createElement("strong"); heading.textContent="Recent practice results"; quizHistoryBox.appendChild(heading);
+    if(!Array.isArray(rows)||!rows.length){const empty=document.createElement("p");empty.textContent="No completed quizzes yet.";quizHistoryBox.appendChild(empty);return;}
+    rows.slice(0,10).forEach(row=>{const line=document.createElement("div");line.style.cssText="padding:6px 0;border-bottom:1px solid var(--border)";const when=new Date(row.date);line.textContent=(row.subject||"Subject")+" · "+(row.chapter||"General")+" — "+row.score+"/"+row.total+" ("+row.percentage+"%) · "+(isNaN(when.getTime())?"":when.toLocaleDateString());quizHistoryBox.appendChild(line);});
+  }
   function saveQuizResult(result){
     if(currentUid()==="guest") return;
     const list=readLocal(quizResultsKey(),[]);
@@ -263,6 +271,7 @@
   function finishQuiz(){
     const result={date:new Date().toISOString(),subject:activeQuiz.subject,chapter:activeQuiz.chapter,score:activeQuiz.score,total:5,percentage:activeQuiz.score*20};
     saveQuizResult(result);
+    renderQuizHistory();
     quizProgress.textContent="Completed · "+result.score+"/5 ("+result.percentage+"%)";
     quizContent.innerHTML="";
     const h=document.createElement("h3"); h.textContent="Quiz complete: "+result.score+"/5"; quizContent.appendChild(h);
@@ -286,6 +295,7 @@
     finally{busy=false;quizGenerate.disabled=false;}
   }
   quizGenerate.addEventListener("click",generateQuiz);
+  renderQuizHistory();
 
   const micButton = document.getElementById("ijm-tutor-mic");
   const stopMicButton = document.getElementById("ijm-tutor-stop-mic");
