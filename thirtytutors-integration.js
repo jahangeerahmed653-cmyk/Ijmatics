@@ -52,6 +52,7 @@
     ' <textarea id="ijm-memory-notes" maxlength="2500" placeholder="Example: I understand AC resonance, but need more practice with impedance…" style="width:100%;min-height:65px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text);font:inherit"></textarea>',
     ' <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" id="ijm-memory-save" type="button">Save study memory</button><button class="btn btn-secondary" id="ijm-memory-clear" type="button">Clear memory</button><button class="btn btn-secondary" id="ijm-mark-revised" type="button">Mark chapter revised</button><button class="btn btn-secondary" id="ijm-quiz-start" type="button">Start 5 MCQ practice</button></div>',
     ' <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" id="ijm-notes-export" type="button">Export study notes</button><button class="btn btn-secondary" id="ijm-data-backup" type="button">Backup my tutor data</button><button class="btn btn-secondary" id="ijm-data-restore" type="button">Restore backup</button><input id="ijm-backup-file" type="file" accept="application/json,.json" hidden></div>',
+    ' <div style="margin-top:8px"><button class="btn btn-secondary" id="ijm-data-clear" type="button">Clear all tutor data on this device</button></div>',
     ' <div id="ijm-memory-status" aria-live="polite" style="font-size:11px;color:var(--muted);margin-top:7px"></div>',
     '</div>',
     '<div class="card" id="ijm-quiz-panel" style="max-width:850px;margin:12px 0;padding:14px">',
@@ -153,6 +154,13 @@
     if(currentUid()==="guest"){memoryStatus.textContent="Sign in before backing up tutor data.";return;}
     const data={app:"Ijmatics MDCAT AI Tutor",version:1,uid:currentUid(),createdAt:new Date().toISOString(),memory:readLocal(memoryKey(),""),progress:readLocal(progressKey(),[]),quizResults:readLocal("ijmTutorQuizResults_v1_"+currentUid(),[]),chats:readChats()} ;
     const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="ijmatics-tutor-backup.json"; a.click(); URL.revokeObjectURL(url); memoryStatus.textContent="Backup file prepared. Keep it private."; });
+  document.getElementById("ijm-data-clear").addEventListener("click",()=>{
+    if(!window.confirm("Clear study memory, chapter progress, quiz results and saved chats from this device?"))return;
+    try{
+      localStorage.removeItem(memoryKey());localStorage.removeItem(progressKey());localStorage.removeItem(quizResultsKey());localStorage.removeItem(chatsKey());localStorage.removeItem("ijmTutorSaveChats_v1_"+currentUid());
+      memoryBox.value="";chatSaveToggle.checked=false;history=[];currentChatId="chat-"+Date.now();progressCount.textContent="0 chapters revised";renderQuizHistory();renderSavedChats();messages.replaceChildren();addMessage("model","Your local tutor data was cleared. Start a new study session whenever you are ready.");memoryStatus.textContent="All local tutor data cleared from this device.";
+    }catch(_){memoryStatus.textContent="Could not clear all local data.";}
+  });
   const backupInput=document.getElementById("ijm-backup-file");
   document.getElementById("ijm-data-restore").addEventListener("click",()=>backupInput.click());
   backupInput.addEventListener("change",async()=>{
