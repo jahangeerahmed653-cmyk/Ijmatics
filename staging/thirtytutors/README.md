@@ -12,7 +12,7 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 - Live voice mode uses the Gemini Live API over a WebSocket for bidirectional audio streaming. The staging Worker authenticates the Firebase student and issues a short-lived, single-use Gemini ephemeral token; the long-lived Gemini API key stays server-side. Live audio uses a 16 kHz PCM microphone stream and plays the model's native audio output. Session resumption handles are retained in memory and used to reconnect when the service closes a WebSocket, within the ephemeral token's validity window.
 - Browser speech synthesis can read the tutor's latest answer aloud. A stop control is provided.
 - An original CSS avatar animates idle, listening, thinking and speaking states. Its mouth responds to Live audio amplitude; fallback browser speech uses a simple speaking animation. It is not a full 3D model or ARKit/phoneme-accurate avatar.
-- Voice language options are Urdu, English and Sindhi; actual availability depends on the browser and installed speech services.
+- Voice language options are Urdu, English and Sindhi; actual availability depends on the browser and installed speech services. Live mode also offers eight selectable prebuilt voice names; the provider may not apply every selection consistently.
 - The browser may process speech outside Ijmatics. Voice input is not continuously active.
 - Study memory and revised-chapter progress are stored in browser local storage, keyed to the signed-in Firebase UID. They are device-local and do not sync to other devices or the server.
 - Saved study memory is included as limited conversation context in later tutor requests. The student can view and clear it.
@@ -25,7 +25,7 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 ## Zero-cost conditions
 
 - No Render service, paid hosting plan, subscription or payment is required for this implementation.
-- Gemini free-tier availability and quotas are controlled by Google and can change. Usage is not unlimited.
+- Gemini free-tier availability and quotas are controlled by Google and can change. Usage is not unlimited. Free-tier content may be used by Google to improve its products, as disclosed in the tutor UI.
 - Cloudflare Worker free-tier limits also apply.
 - Do not add paid services or enable billing without explicit approval.
 
