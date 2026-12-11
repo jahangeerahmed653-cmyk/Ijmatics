@@ -217,8 +217,14 @@
   async function sendQuestion(event) {
     if (event) event.preventDefault();
     if (busy) return;
-    if (liveStarting || liveSocket) { setStatus("Stop Live voice before sending a text question.",true); return; }
+    if (liveStarting) { setStatus("Live voice is connecting. Please wait.",true); return; }
     const question = input.value.trim();
+    if (liveSocket) {
+      if(liveSocket.readyState!==WebSocket.OPEN){setStatus("Live connection is not ready. Please wait.",true);return;}
+      if(!question)return;
+      input.value="";addMessage("user",question);history.push({role:"user",text:question});history=history.slice(-30);saveCurrentChat();
+      liveSocket.send(JSON.stringify({realtimeInput:{text:question}}));setStatus("Text sent to the Live tutor.");return;
+    }
     if (!question) return;
     const user = typeof signedInUser !== "undefined" ? signedInUser : null;
     if (!user) {
@@ -506,7 +512,7 @@
     if(liveSocket||liveStarting||busy)return;
     liveStarting=true;
     if(recognition)recognition.abort();stopSpeaking();
-    liveStartButton.disabled=true;liveStopButton.disabled=false;sendButton.disabled=true;micButton.disabled=true;resetButton.disabled=true;quizGenerate.disabled=true;setAvatarState("thinking");setStatus("Requesting microphone permission…");
+    liveStartButton.disabled=true;liveStopButton.disabled=false;sendButton.disabled=false;micButton.disabled=true;resetButton.disabled=true;quizGenerate.disabled=true;setAvatarState("thinking");setStatus("Requesting microphone permission…");
     try{
       const AudioContextClass=window.AudioContext||window.webkitAudioContext;
       if(!AudioContextClass)throw new Error("Audio streaming is not supported by this browser.");
