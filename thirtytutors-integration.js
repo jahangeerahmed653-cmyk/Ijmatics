@@ -1,59 +1,157 @@
-/* Ijmatics single-student ThirtyTutors embed.
-   The tutor runs on a separate self-hosted server. This file contains no secrets. */
+/* Ijmatics free MDCAT text tutor — staging only.
+   Uses the authenticated student's Firebase session and the staging Cloudflare Worker.
+   No API keys or conversation history are stored in this file or browser storage. */
 (function () {
   "use strict";
   const page = document.getElementById("page-thirtytutors");
   if (!page) return;
-  const frame = document.getElementById("ijm-thirtytutors-frame");
-  const status = document.getElementById("ijm-thirtytutors-status");
-  const openButton = document.getElementById("ijm-thirtytutors-open");
-  const reloadButton = document.getElementById("ijm-thirtytutors-reload");
 
-  function getTutorUrl() {
-    const raw = String(window.IJM_THIRTYTUTORS_URL || "").trim();
-    if (!raw) return null;
-    let url;
-    try { url = new URL(raw); } catch (_) { throw new Error("Tutor server URL is invalid."); }
-    const localHost = ["localhost", "127.0.0.1"].includes(url.hostname);
-    if (url.protocol !== "https:" && !(localHost && url.protocol === "http:")) {
-      throw new Error("Tutor server must use HTTPS (localhost is allowed for local testing).");
-    }
-    if (url.username || url.password) throw new Error("Do not put credentials in the tutor URL.");
-    return url.href.replace(/\/$/, "");
+  const endpoint = "https://janaiworker-staging.jahangeerahmedu.workers.dev/student-tutor";
+  const navItem = document.querySelector('.sidebar li[data-page="thirtytutors"]');
+  if (navItem) navItem.innerHTML = '<i class="fa-solid fa-brain"></i> MDCAT AI Tutor';
+
+  page.innerHTML = [
+    '<h1 class="title">MDCAT AI Tutor</h1>',
+    '<p class="subtitle">Ask Physics, Chemistry, Biology and Logical Reasoning questions.</p>',
+    '<div class="notice">Free text-based AI tutor for MDCAT practice. It uses the available Gemini free-tier quota; limits may apply. This is not a voice tutor. Your chat stays in this open session and is not saved to Ijmatics.</div>',
+    '<style>',
+    '#ijm-tutor-card{max-width:850px;padding:0;overflow:hidden}',
+    '#ijm-tutor-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;border-bottom:1px solid var(--border)}',
+    '#ijm-tutor-controls label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}',
+    '#ijm-tutor-controls select{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text)}',
+    '#ijm-tutor-messages{height:min(52vh,520px);min-height:260px;overflow:auto;padding:16px;background:var(--bg)}',
+    '.ijm-tutor-msg{max-width:92%;margin:0 0 12px;padding:11px 13px;border:1px solid var(--border);border-radius:11px;background:var(--white);font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}',
+    '.ijm-tutor-msg.user{margin-left:auto;background:#e8f5f5;border-color:#cde7e7}',
+    '.ijm-tutor-msg b{display:block;color:var(--teal);font-size:11px;margin-bottom:4px}',
+    '#ijm-tutor-compose{padding:14px;border-top:1px solid var(--border)}',
+    '#ijm-tutor-input{width:100%;min-height:76px;resize:vertical;padding:11px;border:1px solid var(--border);border-radius:9px;background:var(--white);color:var(--text);font:inherit;font-size:13px}',
+    '#ijm-tutor-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:9px}',
+    '#ijm-tutor-status{font-size:11px;color:var(--muted)}',
+    '@media(max-width:520px){#ijm-tutor-controls{grid-template-columns:1fr} .ijm-tutor-msg{max-width:98%}}',
+    '</style>',
+    '<div class="card" id="ijm-tutor-card">',
+    ' <div id="ijm-tutor-controls">',
+    '  <div><label for="ijm-tutor-subject">Subject</label><select id="ijm-tutor-subject"><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Logical Reasoning</option></select></div>',
+    '  <div><label for="ijm-tutor-chapter">Chapter</label><select id="ijm-tutor-chapter"><option value="">General / choose chapter</option></select></div>',
+    ' </div>',
+    ' <div id="ijm-tutor-messages" role="log" aria-live="polite"></div>',
+    ' <form id="ijm-tutor-compose">',
+    '  <label for="ijm-tutor-input" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px">Your question</label>',
+    '  <textarea id="ijm-tutor-input" maxlength="4000" placeholder="Example: Explain capacitive reactance in easy Urdu with one example…"></textarea>',
+    '  <div id="ijm-tutor-actions"><button class="btn" id="ijm-tutor-send" type="submit">Ask tutor</button><button class="btn btn-secondary" id="ijm-tutor-reset" type="button">Clear chat</button><span id="ijm-tutor-status" aria-live="polite">Ready.</span></div>',
+    ' </form>',
+    '</div>'
+  ].join("");
+
+  const subject = document.getElementById("ijm-tutor-subject");
+  const chapter = document.getElementById("ijm-tutor-chapter");
+  const messages = document.getElementById("ijm-tutor-messages");
+  const form = document.getElementById("ijm-tutor-compose");
+  const input = document.getElementById("ijm-tutor-input");
+  const sendButton = document.getElementById("ijm-tutor-send");
+  const status = document.getElementById("ijm-tutor-status");
+  const resetButton = document.getElementById("ijm-tutor-reset");
+  let history = [];
+  let busy = false;
+
+  function chaptersFor(name) {
+    try {
+      if (typeof subjectData !== "undefined" && Array.isArray(subjectData[name])) {
+        return subjectData[name].map(item => String(item[0]));
+      }
+    } catch (_) {}
+    return [];
   }
-
-  function connect() {
-    let url;
-    try { url = getTutorUrl(); }
-    catch (error) {
-      status.textContent = error.message;
-      status.className = "notice";
+  function refreshChapters() {
+    const options = chaptersFor(subject.value);
+    chapter.replaceChildren();
+    const general = document.createElement("option");
+    general.value = "";
+    general.textContent = "General / choose chapter";
+    chapter.appendChild(general);
+    options.forEach(name => {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      chapter.appendChild(option);
+    });
+  }
+  function addMessage(role, text) {
+    const bubble = document.createElement("div");
+    bubble.className = "ijm-tutor-msg" + (role === "user" ? " user" : "");
+    const label = document.createElement("b");
+    label.textContent = role === "user" ? "You" : "Ijmatics AI Tutor";
+    const body = document.createElement("div");
+    body.textContent = String(text || "");
+    bubble.append(label, body);
+    messages.appendChild(bubble);
+    messages.scrollTop = messages.scrollHeight;
+  }
+  function setStatus(text, error) {
+    status.textContent = text;
+    status.style.color = error ? "#b42318" : "var(--muted)";
+  }
+  async function sendQuestion(event) {
+    if (event) event.preventDefault();
+    if (busy) return;
+    const question = input.value.trim();
+    if (!question) return;
+    const user = typeof signedInUser !== "undefined" ? signedInUser : null;
+    if (!user) {
+      setStatus("Please sign in to Ijmatics first.", true);
       return;
     }
-    if (!url) {
-      status.textContent = "ThirtyTutors server abhi configure nahi hua. Pehle self-hosted server deploy karein, phir thirtytutors-config.js mein uska HTTPS URL set karein. Koi API key is file mein nahi dalni.";
-      status.className = "notice";
+    if (user.emailVerified !== true) {
+      setStatus("Please verify your email before using the tutor.", true);
       return;
     }
-    frame.setAttribute("allow", "microphone; autoplay");
-    frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
-    frame.src = url + "/";
-    frame.hidden = false;
-    frame.style.display = "block";
-    status.textContent = "ThirtyTutors server load ho raha hai. Microphone permission sirf tutor use karte waqt dein.";
-    status.className = "notice";
-    openButton.hidden = true;
-    reloadButton.hidden = false;
+    const previousHistory = history.slice(-8);
+    input.value = "";
+    addMessage("user", question);
+    history.push({ role: "user", text: question });
+    busy = true;
+    sendButton.disabled = true;
+    setStatus("Tutor is thinking…");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+        body: JSON.stringify({
+          message: question,
+          subject: subject.value,
+          chapter: chapter.value,
+          history: previousHistory
+        }),
+        credentials: "omit"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || ("Tutor request failed (" + response.status + ")."));
+      const reply = String(data.reply || "").trim();
+      if (!reply) throw new Error("Tutor returned an empty response. Please try again.");
+      addMessage("model", reply);
+      history.push({ role: "model", text: reply });
+      history = history.slice(-10);
+      setStatus("Ready.");
+    } catch (error) {
+      addMessage("model", "Could not get an answer: " + (error.message || "Please try again."));
+      setStatus("Request failed.", true);
+    } finally {
+      busy = false;
+      sendButton.disabled = false;
+      input.focus();
+    }
   }
 
-  openButton?.addEventListener("click", connect);
-  reloadButton?.addEventListener("click", () => {
-    if (frame.src) frame.src = frame.src;
+  subject.addEventListener("change", refreshChapters);
+  form.addEventListener("submit", sendQuestion);
+  resetButton.addEventListener("click", () => {
+    if (busy) return;
+    history = [];
+    messages.replaceChildren();
+    addMessage("model", "Assalam-o-Alaikum! Select your subject and chapter, then ask your MDCAT question. I can explain in simple Urdu or English.");
+    setStatus("New chat started.");
   });
-  window.addEventListener("message", (event) => {
-    // Deliberately do not accept commands or tokens from the embedded origin.
-    if (event.source === frame.contentWindow) {
-      console.info("ThirtyTutors frame message received; no privileged action taken.");
-    }
-  });
+  refreshChapters();
+  addMessage("model", "Assalam-o-Alaikum! Select your subject and chapter, then ask your MDCAT question. I can explain in simple Urdu or English.");
 })();
