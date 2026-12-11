@@ -1,95 +1,54 @@
-# Ijmatics ThirtyTutors-style Tutor — Feature Parity Plan
+# Ijmatics MDCAT AI Tutor — Feature Status and Parity Plan
 
-Status: research and architecture plan; NOT a claim that these features are implemented.
+Status: **in progress, staging only**. This is an original Ijmatics implementation inspired by publicly documented study-tutor workflows; it is not a copy of ThirtyTutors.
 
-Target: Android-first tutor inside Ijmatics, developed only on the `ai-tutor-reliability-staging` branch and staging services. Never deploy to production without separate explicit approval.
+Target: Android-first tutor for Sindh Board Class XII MDCAT preparation. Work stays on `ai-tutor-reliability-staging` and `janaiworker-staging`. Do not connect or publish it to the main Ijmatics site without separate explicit approval.
 
-## Reference feature inventory
+## Implemented in staging code
 
-ThirtyTutors' published project describes:
-- Full-duplex speech-to-speech conversation using Gemini Live.
-- 3D talking avatars with lip-sync and mood-reactive facial expressions; 30 voice/persona choices.
-- Push-to-talk and optional hands-free mode with speaker verification.
-- Persistent conversation memory with rolling summaries, vocabulary tracking, and recurring-mistake tracking.
-- In-conversation MCQ and drag-and-drop quizzes; a separate Test Yourself round.
-- Study streaks, study hours, per-language stats, quiz accuracy, mastered vocabulary, milestones, and notifications.
-- Multiple profiles, multiple conversations, language pairs, voice, difficulty, and roleplay scenarios.
-- Beginner/intermediate/advanced levels.
-- Model fallback, notes export to Word, profile ZIP backup/restore, update notifications.
+- Authenticated text tutor route with Firebase ID-token validation and verified-email requirement.
+- Gemini key remains server-side; the browser never receives the permanent key.
+- Subject/chapter selection for Physics, Chemistry, Biology and Logical Reasoning.
+- Browser speech input/output fallback where supported.
+- Gemini Live API bidirectional audio over WebSocket using short-lived, single-use ephemeral tokens.
+- Live voice session context includes selected subject/chapter, saved study memory and recent chat; context-window compression and session-resumption handles are enabled.
+- Live voice token requests have a best-effort per-student in-memory limit; provider quotas still apply.
+- Original CSS avatar with idle/listening/thinking/speaking states and audio-amplitude mouth motion. This is not a true 3D avatar.
+- Device-local study notes, chapter progress, interactive five-question MCQ practice, answer checking, explanations, score and detailed review of previous answers.
+- Optional device-local multi-chat history (off by default), TXT notes export, JSON backup/restore and clear-all local data control.
+- Backup restore is restricted to the same Firebase UID.
 
-Reference: https://github.com/wiss84/thirtytutors and https://pypi.org/project/thirtytutors/
+## Still incomplete
 
-## Ijmatics-specific additions
+- Real Android Chrome end-to-end test of text, microphone capture, Live WebSocket, audio playback, session resumption, quizzes and backup/restore.
+- True 3D avatar, phoneme/viseme-accurate lip-sync, ARKit blendshapes and richer facial expressions.
+- Cloud-synced memory and quiz results, server-side learning analytics, LMS test-manager integration and admin-visible progress.
+- Dedicated drag-and-drop quiz engine, broader quiz formats, scheduled revision, streaks and mastery milestones.
+- Multiple student profiles and cross-device synchronization.
+- Export to DOCX/Word and complete data portability validation.
+- Full production security, privacy and accessibility review.
 
-- MDCAT subjects: Physics, Chemistry, Biology, Logical Reasoning.
-- Sindh Board Class XII chapter selection and syllabus-aware explanations.
-- Roman Urdu, Urdu, Sindhi, and English teaching.
-- Formula explanations, worked examples, diagram/image question support where technically available.
-- Chapter MCQ practice, answer explanations, error notebook, spaced revision, mock tests, and exam analytics.
-- PDF-based study assistance with explicit file-size and privacy controls.
-- Student progress tied to the authenticated Ijmatics account, with student-only access to their own records and admin access governed by existing roles.
+## Android-first acceptance checklist
 
-## Android-first adaptation
+- [ ] Sign in with a verified student account.
+- [ ] Ask a text question and verify an accurate, syllabus-appropriate answer.
+- [ ] Test browser fallback speech input and output.
+- [ ] Start Live voice, speak, hear native audio, send typed text during the session, and stop.
+- [ ] Confirm session resumption after a server-issued connection close.
+- [ ] Save and clear study memory; reload and confirm local persistence.
+- [ ] Mark a chapter revised and confirm progress persists.
+- [ ] Generate a five-question quiz, complete it, and review saved mistakes.
+- [ ] Enable local chat saving, reopen a saved chat, and delete saved chats.
+- [ ] Export notes, back up and restore data on the same UID, then test clear-all.
+- [ ] Verify microphone-off state after stopping and no background recording.
+- [ ] Verify free-tier quota errors are understandable and no paid billing is enabled.
 
-The original project documents Windows/macOS desktop use and a local browser-server option; it does not promise Android support. Ijmatics must therefore be separately designed and tested for Android Chrome:
-- Responsive portrait/landscape UI and touch controls.
-- Explicit microphone permission and clear mic-on state.
-- Graceful fallback when browser speech/audio APIs are unavailable.
-- Reconnect and interrupted-session handling.
-- Lightweight avatar assets and reduced-motion option.
-- No hidden recording; clear session controls and data-retention explanation.
+## Cost and privacy constraints
 
-## Implementation phases and acceptance gates
-
-### Phase 0 — safe foundation (current)
-- Keep existing Firebase sign-in and verified-email checks.
-- Keep Gemini credentials server-side in the staging Worker.
-- Keep the current text tutor working as fallback.
-- Add no production routes, secrets, billing, or data writes.
-- Confirm no paid services or billing are enabled.
-
-### Phase 1 — mobile voice MVP
-- Browser microphone capture with push-to-talk.
-- Speech-to-text and spoken reply using browser-supported speech APIs where available.
-- Captions/transcript and mute/stop controls.
-- Clear fallback to text-only mode.
-- Test on Android Chrome with a verified student account.
-Acceptance: user can ask a question by voice, see transcript, hear answer, stop audio, and continue by text.
-
-### Phase 2 — real-time speech-to-speech
-- Evaluate Gemini Live API availability, free-tier eligibility, browser transport, session limits, and safe server-side token/session handling.
-- Build a staging-only authenticated relay; never expose a permanent provider key in frontend code.
-- Add reconnect and quota handling.
-Acceptance: sustained two-way audio works on supported Android browsers without exposing secrets. If free-tier or platform limits block it, keep the voice MVP and explain the limitation.
-
-### Phase 3 — avatar
-- Build a lightweight original avatar UI and animation pipeline.
-- Add voice-synchronised mouth movement and mood states only when reliable signals are available.
-- Evaluate original/licensed avatar assets; do not copy restricted assets.
-Acceptance: stable mobile performance, accessibility controls, and correct asset licensing.
-
-### Phase 4 — memory and learning records
-- Store conversation summaries, vocabulary, mistakes, quiz attempts, and preferences with student-scoped access rules.
-- Give students controls to view/export/delete their tutor records.
-- Avoid storing raw audio by default; do not create voiceprints unless a separately reviewed, age-appropriate privacy design is approved.
-Acceptance: one student cannot read another student's data; reconnect restores permitted learning context.
-
-### Phase 5 — quiz and test system
-- Mid-session MCQ prompts, drag-and-drop word bank, Test Yourself, deduplication, mistake review, and chapter tagging.
-- Reuse Ijmatics question-bank formats where possible; preserve source question wording/options.
-Acceptance: scoring, explanations, and progress records match tested answers.
-
-### Phase 6 — progress, profiles, export, fallback
-- Streaks, study hours, chapter accuracy, milestones, notifications.
-- Student profile/preferences and multiple tutor sessions.
-- DOCX/Word notes export and ZIP data backup/restore.
-- Provider/model fallback only across configured, available, policy-compliant models.
-Acceptance: export/restore validation and role-based access tests pass.
-
-## Cost and truthfulness constraints
-
-- Aim for zero-cost tiers only. Do not enable billing, paid hosting, subscriptions, or paid APIs.
-- "Free" does not mean unlimited: Gemini, Cloudflare, browser APIs, and storage quotas can change or be exhausted.
-- No production changes without a separate explicit approval.
-- Do not claim a feature is complete until implemented and tested on a real Android device.
-- Do not call the result an exact ThirtyTutors clone; it is an original Ijmatics implementation inspired by publicly documented learning workflows.
+- No paid hosting, paid API, subscription, Render service or billing activation.
+- Gemini and Cloudflare free-tier limits can be exhausted or changed; free does not mean unlimited.
+- Gemini free-tier terms may permit submitted content to be used to improve Google products. The tutor UI discloses this and tells students not to share private personal information.
+- No raw audio is intentionally stored by Ijmatics. Audio is streamed to Gemini during Live sessions.
+- Local notes, chats, progress and quiz results stay on the current device unless the student exports or shares a backup.
+- Do not claim a feature is fully tested until it passes the Android acceptance checklist.
+- Production site, production Worker, Firebase production data and main branch remain untouched.
