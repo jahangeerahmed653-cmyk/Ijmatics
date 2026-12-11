@@ -288,7 +288,29 @@
     const attempts=rows.length, total=rows.reduce((sum,x)=>sum+(Number(x.total)||0),0), earned=rows.reduce((sum,x)=>sum+(Number(x.score)||0),0);
     const summary=document.createElement("p"); summary.style.cssText="margin:5px 0 9px;color:var(--muted)"; summary.textContent=attempts+" quizzes · "+(total?Math.round(earned/total*100):0)+"% overall accuracy · "+earned+"/"+total+" correct"; quizHistoryBox.appendChild(summary);
     const recentTitle=document.createElement("strong"); recentTitle.textContent="Recent attempts"; quizHistoryBox.appendChild(recentTitle);
-    rows.slice(0,10).forEach(row=>{const line=document.createElement("div");line.style.cssText="padding:6px 0;border-bottom:1px solid var(--border)";const when=new Date(row.date);line.textContent=(row.subject||"Subject")+" · "+(row.chapter||"General")+" — "+row.score+"/"+row.total+" ("+row.percentage+"%) · "+(isNaN(when.getTime())?"":when.toLocaleDateString());quizHistoryBox.appendChild(line);});
+    rows.slice(0,10).forEach(row=>{
+      const line=document.createElement("div");line.style.cssText="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid var(--border)";
+      const when=new Date(row.date),label=document.createElement("span");
+      label.textContent=(row.subject||"Subject")+" · "+(row.chapter||"General")+" — "+row.score+"/"+row.total+" ("+row.percentage+"%) · "+(isNaN(when.getTime())?"":when.toLocaleDateString());
+      line.appendChild(label);
+      if(Array.isArray(row.answers)&&row.answers.length){
+        const review=document.createElement("button");review.className="btn btn-secondary";review.type="button";review.textContent="Review";
+        review.addEventListener("click",()=>{
+          const old=line.nextElementSibling;if(old&&old.classList.contains("ijm-quiz-review")){old.remove();review.textContent="Review";return;}
+          const panel=document.createElement("div");panel.className="ijm-quiz-review";panel.style.cssText="padding:8px 10px;margin:5px 0 10px;background:var(--bg);border-radius:8px;font-size:12px";
+          row.answers.forEach((answer,index)=>{
+            const item=document.createElement("p");item.style.margin="7px 0";
+            const chosen=Array.isArray(answer.options)?answer.options[answer.chosen]:"";
+            const correct=Array.isArray(answer.options)?answer.options[answer.correctAnswer]:"";
+            item.textContent=(index+1)+". "+answer.question+" — Your answer: "+chosen+". Correct: "+correct+". "+(answer.explanation||"");
+            panel.appendChild(item);
+          });
+          line.after(panel);review.textContent="Hide review";
+        });
+        line.appendChild(review);
+      }
+      quizHistoryBox.appendChild(line);
+    });
   }
   function saveQuizResult(result){
     if(currentUid()==="guest") return;
@@ -328,7 +350,7 @@
       if(!selected){quizProgress.textContent="Choose an option first.";return;}
       const chosen=Number(selected.value), correct=chosen===q.answer;
       if(correct) activeQuiz.score++;
-      activeQuiz.answers.push({chosen,correct});
+      activeQuiz.answers.push({question:q.question,options:q.options,chosen,correctAnswer:q.answer,correct,explanation:q.explanation});
       const feedback=document.createElement("div"); feedback.style.cssText="padding:10px;margin-top:10px;border-radius:8px;background:var(--bg)";
       feedback.textContent=(correct?"Correct! ":"Not quite. Correct answer: "+String.fromCharCode(65+q.answer)+". ")+(q.explanation||"");
       quizContent.appendChild(feedback);
@@ -346,7 +368,7 @@
     quizContent.appendChild(next);
   }
   function finishQuiz(){
-    const result={date:new Date().toISOString(),subject:activeQuiz.subject,chapter:activeQuiz.chapter,score:activeQuiz.score,total:5,percentage:activeQuiz.score*20};
+    const result={date:new Date().toISOString(),subject:activeQuiz.subject,chapter:activeQuiz.chapter,score:activeQuiz.score,total:5,percentage:activeQuiz.score*20,answers:activeQuiz.answers};
     saveQuizResult(result);
     renderQuizHistory();
     quizProgress.textContent="Completed · "+result.score+"/5 ("+result.percentage+"%)";
