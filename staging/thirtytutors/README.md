@@ -10,6 +10,7 @@ This is an original Ijmatics implementation inspired by publicly documented stud
 - Gemini is called server-side; no Gemini key is exposed in browser JavaScript.
 - Browser voice input uses SpeechRecognition where supported. The student starts the microphone manually, reviews the transcript, then submits it.
 - Browser speech synthesis can read the tutor's latest answer aloud. A stop control is provided.
+- An original lightweight 2D CSS avatar animates distinct idle, listening, thinking and speaking states. Its mouth animation follows browser speech activity; it is not a 3D model, ARKit avatar or phoneme-accurate lip-sync.
 - Voice language options are Urdu, English and Sindhi; actual availability depends on the browser and installed speech services.
 - The browser may process speech outside Ijmatics. Voice input is not continuously active.
 - Study memory and revised-chapter progress are stored in browser local storage, keyed to the signed-in Firebase UID. They are device-local and do not sync to other devices or the server.
@@ -46,7 +47,7 @@ A live Android student test has not yet been performed. Do not describe the feat
 ## Not implemented yet
 
 - Full-duplex Gemini Live speech-to-speech.
-- Talking 3D avatar, lip-sync and animated facial expressions.
+- Full 3D talking avatar, phoneme-accurate lip-sync, ARKit blendshapes and expressive facial animation.
 - Server-synced student memory across devices.
 - Server-synced quiz results, admin-visible analytics and integration with the LMS test manager.
-- Multiple student profiles, downloadable notes and backup/restore.
+- Multiple student profiles and cross-device/cloud backup. Current export and backup are local-file based.
