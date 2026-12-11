@@ -454,7 +454,7 @@
     const socket=new WebSocket(wsUrl);liveSocket=socket;
     socket.onopen=()=>{
       if(liveSocket!==socket)return;
-      socket.send(JSON.stringify({setup:{model:"models/"+liveModelName,responseModalities:["AUDIO"],sessionResumption:resumeHandle?{handle:resumeHandle}:{},inputAudioTranscription:{},outputAudioTranscription:{}}}));
+      socket.send(JSON.stringify({setup:{model:"models/"+liveModelName,responseModalities:["AUDIO"],sessionResumption:resumeHandle?{handle:resumeHandle}:{},inputAudioTranscription:{},outputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}}}}));
     };
     socket.onmessage=event=>{
       let packet;try{packet=JSON.parse(event.data);}catch(_){return;}
