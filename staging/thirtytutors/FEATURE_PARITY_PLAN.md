@@ -8,7 +8,7 @@ Target: Android-first tutor for Sindh Board Class XII MDCAT preparation. Work st
 
 - Authenticated text tutor route with Firebase ID-token validation and verified-email requirement.
 - Gemini key remains server-side; the browser never receives the permanent key.
-- Subject/chapter selection for Physics, Chemistry, Biology and Logical Reasoning.
+- Subject/chapter selection for Physics, Chemistry, Biology and Logical Reasoning, with learning-level and learning-mode controls.
 - Browser speech input/output fallback where supported.
 - Gemini Live API bidirectional audio over WebSocket using short-lived, single-use ephemeral tokens.
 - Live voice session context includes selected subject/chapter, saved study memory and recent chat; context-window compression and session-resumption handles are enabled.
