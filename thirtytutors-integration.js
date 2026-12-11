@@ -16,6 +16,18 @@
     '<div class="notice">Free text-based AI tutor for MDCAT practice. It uses the available Gemini free-tier quota; limits may apply. This is not a voice tutor. Your chat stays in this open session and is not saved to Ijmatics.</div>',
     '<style>',
     '#ijm-tutor-card{max-width:850px;padding:0;overflow:hidden}',
+    '#ijm-avatar-panel{max-width:850px;margin:12px 0;padding:14px;display:flex;align-items:center;gap:14px}',
+    '#ijm-avatar{width:82px;height:82px;flex:0 0 82px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#b8f0ec,#087b83 72%);position:relative;box-shadow:0 4px 16px #007b8326;display:grid;place-items:center}',
+    '#ijm-avatar-face{width:58px;height:48px;border-radius:45% 45% 42% 42%;background:#f5ffff;position:relative;box-shadow:inset 0 -3px 0 #d5eeee}',
+    '#ijm-avatar-eyes{position:absolute;top:17px;left:13px;width:7px;height:7px;border-radius:50%;background:#174b50;box-shadow:25px 0 #174b50}',
+    '#ijm-avatar-mouth{position:absolute;left:23px;top:31px;width:12px;height:4px;border-radius:0 0 10px 10px;background:#087b83;transform-origin:center top}',
+    '#ijm-avatar.speaking #ijm-avatar-mouth{animation:ijmLip .22s ease-in-out infinite alternate}',
+    '#ijm-avatar.thinking{animation:ijmThink 1s ease-in-out infinite alternate}',
+    '#ijm-avatar.listening{box-shadow:0 0 0 7px #12a89d22,0 4px 16px #007b8326}',
+    '@keyframes ijmLip{from{height:3px;transform:scaleX(.8)}to{height:13px;transform:scaleX(1.15)}}',
+    '@keyframes ijmThink{from{transform:translateY(0)}to{transform:translateY(-3px)}}',
+    '#ijm-avatar-copy{font-size:12px;line-height:1.5} #ijm-avatar-state{font-weight:700;color:var(--teal)}',
+    '#ijm-quiz-history{font-size:12px;margin-top:10px;line-height:1.6}',
     '#ijm-tutor-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;border-bottom:1px solid var(--border)}',
     '#ijm-tutor-controls label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}',
     '#ijm-tutor-controls select{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text)}',
@@ -39,6 +51,10 @@
     '<div class="card" id="ijm-quiz-panel" style="max-width:850px;margin:12px 0;padding:14px">',
     ' <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><strong>Interactive MDCAT Quiz</strong><span id="ijm-quiz-progress" style="font-size:12px;color:var(--muted)">Not started</span></div>',
     ' <div id="ijm-quiz-content" style="margin-top:10px"><p style="font-size:12px;color:var(--muted)">Generate five new MCQs for your selected subject and chapter. Your score is saved only on this device.</p><button class="btn" id="ijm-quiz-generate" type="button">Generate 5 MCQs</button></div>',
+    '</div>',
+    '<div class="card" id="ijm-avatar-panel" aria-label="Animated AI tutor avatar">',
+    ' <div id="ijm-avatar" class="idle" role="img" aria-label="Animated Ijmatics tutor avatar"><div id="ijm-avatar-face"><span id="ijm-avatar-eyes"></span><span id="ijm-avatar-mouth"></span></div></div>',
+    ' <div id="ijm-avatar-copy"><div id="ijm-avatar-state" aria-live="polite">Tutor is ready</div><div id="ijm-avatar-hint">Ask a question or tap the microphone. The avatar animates while listening, thinking and speaking.</div></div>',
     '</div>',
     '<div class="card" id="ijm-tutor-card">',
     ' <div id="ijm-tutor-controls">',
@@ -113,6 +129,14 @@
     messages.appendChild(bubble);
     messages.scrollTop = messages.scrollHeight;
   }
+  const avatar=document.getElementById("ijm-avatar");
+  const avatarState=document.getElementById("ijm-avatar-state");
+  const avatarHint=document.getElementById("ijm-avatar-hint");
+  function setAvatarState(state){
+    avatar.classList.remove("idle","listening","thinking","speaking"); avatar.classList.add(state);
+    const labels={idle:["Tutor is ready","Ask a question or tap the microphone."],listening:["Listening…","Speak clearly; your transcript will appear for review."],thinking:["Thinking…","Preparing an explanation for your question."],speaking:["Speaking…","The animated mouth follows speech activity."]};
+    const item=labels[state]||labels.idle; avatarState.textContent=item[0]; avatarHint.textContent=item[1];
+  }
   function setStatus(text, error) {
     status.textContent = text;
     status.style.color = error ? "#b42318" : "var(--muted)";
@@ -140,6 +164,7 @@
     busy = true;
     sendButton.disabled = true;
     setStatus("Tutor is thinking…");
+    setAvatarState("thinking");
     try {
       const token = await user.getIdToken();
       const response = await fetch(endpoint, {
@@ -165,9 +190,11 @@
     } catch (error) {
       addMessage("model", "Could not get an answer: " + (error.message || "Please try again."));
       setStatus("Request failed.", true);
+      setAvatarState("idle");
     } finally {
       busy = false;
       sendButton.disabled = false;
+      if (!("speechSynthesis" in window) || !window.speechSynthesis.speaking) setAvatarState("idle");
       input.focus();
     }
   }
@@ -266,7 +293,7 @@
   const voiceLanguage = document.getElementById("ijm-voice-language");
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
-  function stopSpeaking(){ if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }
+  function stopSpeaking(){ if ("speechSynthesis" in window) window.speechSynthesis.cancel(); setAvatarState("idle"); }
   function speakReply(){
     if (!("speechSynthesis" in window)) { setStatus("Speech output is not supported.", true); return; }
     const replies = messages.querySelectorAll(".ijm-tutor-msg:not(.user) div");
@@ -274,8 +301,10 @@
     stopSpeaking();
     const utterance = new SpeechSynthesisUtterance(replies[replies.length-1].textContent);
     utterance.lang = voiceLanguage.value; utterance.rate = 0.92;
-    utterance.onstart = () => setStatus("Speaking answer…");
-    utterance.onend = () => setStatus("Ready.");
+    utterance.onstart = () => {setStatus("Speaking answer…");setAvatarState("speaking");};
+    utterance.onboundary = () => {if(!avatar.classList.contains("speaking"))setAvatarState("speaking");};
+    utterance.onerror = () => {setAvatarState("idle");setStatus("Speech playback stopped.",true);};
+    utterance.onend = () => {setStatus("Ready.");setAvatarState("idle");};
     window.speechSynthesis.speak(utterance);
   }
   function startListening(){
@@ -283,15 +312,16 @@
     if (busy) return;
     recognition = new SpeechRecognition(); recognition.lang = voiceLanguage.value;
     recognition.continuous = false; recognition.interimResults = true;
-    recognition.onstart = () => { micButton.disabled = true; stopMicButton.disabled = false; setStatus("Listening…"); };
+    recognition.onstart = () => { micButton.disabled = true; stopMicButton.disabled = false; setStatus("Listening…"); setAvatarState("listening"); };
     recognition.onresult = event => { let text = ""; for(let i=0;i<event.results.length;i++) text += event.results[i][0].transcript + " "; input.value = text.trim(); };
     recognition.onerror = event => setStatus("Microphone issue: " + event.error, true);
-    recognition.onend = () => { micButton.disabled = false; stopMicButton.disabled = true; recognition = null; setStatus(input.value.trim() ? "Review your words, then tap Ask tutor." : "No speech captured. Type instead."); };
+    recognition.onend = () => { micButton.disabled = false; stopMicButton.disabled = true; recognition = null; setAvatarState("idle"); setStatus(input.value.trim() ? "Review your words, then tap Ask tutor." : "No speech captured. Type instead."); };
     try { recognition.start(); } catch (_) { setStatus("Could not start microphone.", true); }
   }
   micButton.addEventListener("click", startListening);
   stopMicButton.addEventListener("click", () => { if(recognition) recognition.stop(); });
   stopSpeechButton.addEventListener("click", stopSpeaking);
+  setAvatarState("idle");
   subject.addEventListener("change", refreshChapters);
   chapter.addEventListener("change", () => { memoryStatus.textContent = ""; });
   form.addEventListener("submit", sendQuestion);
