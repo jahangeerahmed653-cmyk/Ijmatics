@@ -41,6 +41,10 @@ The upstream project describes itself as self-hosted and says the profile/conver
 
 **Current decision:** keep this integration as a staging shell until a secure host with persistent storage and an access-control plan is available. No free always-on, persistent, secure host has been verified for this project. Do not promise uninterrupted or unlimited-free operation.
 
+## Deployment review
+
+Before any server is exposed, read [SECURITY_AND_COMPATIBILITY.md](./SECURITY_AND_COMPATIBILITY.md). The review found that upstream is a language-learning app and is not currently hardened for public hosting: its profile and WebSocket routes need an authentication boundary, and its profile/key/history data needs durable private storage. Do not configure a public server URL until those blockers are fixed and tested.
+
 ## Configure the embed
 After a secure server is running, edit `thirtytutors-config.js`:
 ```js
