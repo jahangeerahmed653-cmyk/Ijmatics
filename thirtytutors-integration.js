@@ -86,6 +86,7 @@
 '  <div id="ijm-tutor-actions"><button class="btn" id="ijm-tutor-send" type="submit">Ask tutor</button><button class="btn btn-secondary" id="ijm-tutor-mic" type="button">Speak question</button><button class="btn btn-secondary" id="ijm-tutor-stop-mic" type="button" disabled>Stop mic</button><button class="btn btn-secondary" id="ijm-tutor-stop-speech" type="button">Stop voice</button><button class="btn" id="ijm-live-start" type="button">Start Live voice</button><button class="btn btn-secondary" id="ijm-live-stop" type="button" disabled>Stop Live voice</button><button class="btn btn-secondary" id="ijm-live-mute" type="button" disabled>Mute mic</button><button class="btn btn-secondary" id="ijm-tutor-reset" type="button">New chat</button><span id="ijm-tutor-status" aria-live="polite">Ready.</span></div>',
 '  <p style="font-size:11px;color:var(--muted);margin:8px 0 0">Microphone starts only after you tap Speak question or Start live voice. Live audio is streamed to Google Gemini; browser speech services may process fallback speech outside Ijmatics. Available Live voices depend on the provider model. You can mute or stop the microphone.</p>',
     '<label style="display:flex;gap:7px;align-items:flex-start;font-size:11px;margin-top:8px"><input id="ijm-live-consent" type="checkbox" style="margin-top:2px"> I understand Live voice sends my microphone audio to Google Gemini for processing.</label>',
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="btn btn-secondary" id="ijm-device-check" type="button">Check this device</button><span id="ijm-device-report" aria-live="polite" style="font-size:11px;color:var(--muted)">Device compatibility check runs locally and does not start the microphone.</span></div>',
     ' </form>',
     '</div>'
   ].join("");
@@ -501,6 +502,26 @@
   const liveStopButton=document.getElementById("ijm-live-stop");
   const liveConsent=document.getElementById("ijm-live-consent");
   const liveMuteButton=document.getElementById("ijm-live-mute");
+  const deviceCheckButton=document.getElementById("ijm-device-check"),deviceReport=document.getElementById("ijm-device-report");
+  deviceCheckButton.addEventListener("click",async()=>{
+    deviceCheckButton.disabled=true;deviceReport.textContent="Checking browser features…";
+    const checks=[
+      ["Secure connection",window.isSecureContext===true],
+      ["Microphone API",!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)],
+      ["Live WebSocket",typeof window.WebSocket==="function"],
+      ["Audio playback engine",!!(window.AudioContext||window.webkitAudioContext)],
+      ["Speech recognition fallback",!!(window.SpeechRecognition||window.webkitSpeechRecognition)],
+      ["Speech synthesis fallback",!!window.speechSynthesis],
+      ["Local study storage",(()=>{try{const k="ijm-tutor-check-"+Date.now();localStorage.setItem(k,"1");localStorage.removeItem(k);return true;}catch(_){return false;}})()]
+    ];
+    let permission="not checked";
+    try{if(navigator.permissions&&navigator.permissions.query){const p=await navigator.permissions.query({name:"microphone"});permission=p.state;} }catch(_){permission="not exposed by browser";}
+    const lines=checks.map(([name,ok])=>(ok?"✓ ":"✕ ")+name+": "+(ok?"available":"not available"));
+    lines.push("Microphone permission: "+permission+" (no permission prompt was opened)");
+    const liveReady=checks.slice(0,4).every(x=>x[1]);
+    deviceReport.textContent=(liveReady?"Live APIs appear available. ":"Some Live requirements are missing. ")+lines.join(" · ");
+    deviceCheckButton.disabled=false;
+  });
   const liveTokenEndpoint="https://janaiworker-staging.jahangeerahmedu.workers.dev/student-live-token";
   let liveSocket=null, liveStream=null, liveAudioContext=null, liveMicSource=null, liveProcessor=null;
   let liveNextPlayTime=0, liveOutputSources=[], liveAssistantBubble=null, liveAssistantBody=null, liveAssistantText="";
