@@ -1,6 +1,6 @@
-/* Ijmatics free MDCAT text tutor — staging only.
+/* Ijmatics free MDCAT AI tutor — staging only.
    Uses the authenticated student's Firebase session and the staging Cloudflare Worker.
-   No API keys or conversation history are stored in this file or browser storage. */
+   No permanent API keys are stored in browser code; optional chats and study data remain on this device. */
 (function () {
   "use strict";
   const page = document.getElementById("page-thirtytutors");
