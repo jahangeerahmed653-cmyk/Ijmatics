@@ -159,7 +159,7 @@
   const studyToday=document.getElementById("ijm-study-today"),studyStreak=document.getElementById("ijm-study-streak"),studyTotal=document.getElementById("ijm-study-total");
   let studyStartedAt=0,studyTicker=null,studyAccumulated=0;
   function studyRows(){const rows=readLocal(studySessionsKey(),[]);return Array.isArray(rows)?rows.filter(x=>x&&typeof x.day==="string"&&Number.isFinite(Number(x.minutes))):[];}
-  function saveStudyChunk(milliseconds){const minutes=Math.floor(Math.max(0,milliseconds)/60000);if(!minutes)return;const rows=studyRows();rows.push({day:dayKey(new Date()),minutes,subject:subject.value||"General",chapter:chapter.value||"General",savedAt:new Date().toISOString()});try{localStorage.setItem(studySessionsKey(),JSON.stringify(rows.slice(-500)));memoryStatus.textContent="Study time saved on this device.";}catch(_){memoryStatus.textContent="Could not save study time.";}}
+  function saveStudyChunk(milliseconds){const minutes=Math.round(Math.max(0,milliseconds)/60000*100)/100;if(minutes<=0)return;const rows=studyRows();rows.push({day:dayKey(new Date()),minutes,subject:subject.value||"General",chapter:chapter.value||"General",savedAt:new Date().toISOString()});try{localStorage.setItem(studySessionsKey(),JSON.stringify(rows.slice(-500)));memoryStatus.textContent="Study time saved on this device.";}catch(_){memoryStatus.textContent="Could not save study time.";}}
   function dayKey(date){return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");}
   function renderStudyStats(){
     const rows=studyRows(),today=dayKey(new Date()),todayMinutes=rows.filter(x=>x.day===today).reduce((n,x)=>n+Number(x.minutes),0);
