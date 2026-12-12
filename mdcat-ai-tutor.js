@@ -37,7 +37,7 @@ root.innerHTML=`
 <button id="ijm-tutor-mic" class="btn btn-secondary" type="button">Speak question</button><button id="ijm-tutor-stop-mic" class="btn btn-secondary" type="button">Stop mic</button>
 <button id="ijm-tutor-read" class="btn btn-secondary" type="button">Read answer</button><button id="ijm-tutor-stop-read" class="btn btn-secondary" type="button">Stop voice</button>
 <button id="ijm-tutor-clear" class="btn btn-secondary" type="button">New chat</button><span id="ijm-tutor-usage"></span>
-</div><div id="ijm-tutor-status" aria-live="polite">Checking your sign-in…</div></div>
+</div><div id="ijm-tutor-status" aria-live="polite">Checking your sign-in…</div><p style="font-size:10px;color:var(--muted);padding:0 14px 12px">Optional microphone uses your browser speech-recognition service; audio handling depends on that provider. You can type instead.</p></div>
 <div class="card" style="margin-top:14px">
 <h3 style="font-size:14px;margin-bottom:7px">My study memory (this device only)</h3>
 <p style="font-size:11px;color:var(--muted);margin-bottom:9px">Save short reminders or weak topics. They can be included in your next tutor question.</p>
@@ -67,7 +67,7 @@ input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventD
 $("ijm-tutor-clear").addEventListener("click",clearChat);
 $("ijm-tutor-save-notes").addEventListener("click",()=>{$("ijm-tutor-note-status").textContent=writeNotes(notes.value.slice(0,3000))?"Saved on this device.":"Could not save notes in this browser.";});
 $("ijm-tutor-clear-notes").addEventListener("click",()=>{notes.value="";writeNotes("");$("ijm-tutor-note-status").textContent="Device-local notes cleared.";});
-$("ijm-tutor-read").addEventListener("click",()=>{if(!("speechSynthesis"in window)){setStatus("Text-to-speech is not supported.",true);return;}const last=chat.querySelector(".ijm-tutor-msg.ai:last-child span");if(!last){setStatus("No answer to read yet.",true);return;}speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(last.textContent);utterance.lang="ur-PK";speechSynthesis.speak(utterance);});
+$("ijm-tutor-read").addEventListener("click",()=>{if(!("speechSynthesis"in window)){setStatus("Text-to-speech is not supported.",true);return;}const last=chat.querySelector(".ijm-tutor-msg.ai:last-child span");if(!last){setStatus("No answer to read yet.",true);return;}speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(last.textContent);utterance.lang=/[\u0600-\u06FF]/.test(last.textContent)?"ur-PK":"en-US";speechSynthesis.speak(utterance);});
 $("ijm-tutor-stop-read").addEventListener("click",()=>{if("speechSynthesis"in window)speechSynthesis.cancel();});
 $("ijm-tutor-mic").addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){setStatus("Speech recognition is not supported. You can type instead.",true);return;}if(recognition)recognition.stop();recognition=new SR();recognition.lang="ur-PK";recognition.interimResults=false;recognition.maxAlternatives=1;recognition.onresult=e=>{input.value=e.results[0][0].transcript;setStatus("Voice converted to text. Review it, then press Send.");};recognition.onerror=()=>setStatus("Microphone recognition failed. Check browser permission.",true);recognition.start();setStatus("Listening…");});
 $("ijm-tutor-stop-mic").addEventListener("click",()=>{if(recognition)recognition.stop();setStatus("Microphone stopped.");});
