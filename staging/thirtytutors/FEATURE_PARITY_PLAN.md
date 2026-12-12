@@ -32,6 +32,7 @@ Target: Android-first tutor for Sindh Board Class XII MDCAT preparation. Work st
 
 - [ ] Sign in with a verified student account.
 - [ ] Ask a text question and verify an accurate, syllabus-appropriate answer.
+- [ ] Tap Check this device and record whether secure context, microphone API, WebSocket, audio engine and speech APIs are available; this check must not start the mic.
 - [ ] Test browser fallback speech input and output.
 - [ ] Start Live voice, speak, hear native audio, send typed text during the session, and stop.
 - [ ] Confirm session resumption after a server-issued connection close.
