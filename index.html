@@ -161,6 +161,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
   <ul>
     <li class="active" data-page="notice" onclick="showPage('notice')"><i class="fa-solid fa-bullhorn"></i> Notice Board</li>
     <li data-page="subjects" onclick="showPage('subjects')"><i class="fa-solid fa-book"></i> My Course Content</li>
+    <li data-page="mdcat-tutor" onclick="showPage('mdcat-tutor')"><i class="fa-solid fa-brain"></i> MDCAT AI Tutor</li>
     <li data-page="guidance" onclick="showPage('guidance')"><i class="fa-solid fa-book-open"></i> Guidance Section</li>
     <li data-page="tests" onclick="showPage('tests')"><i class="fa-solid fa-clipboard-list"></i> Evaluation Corner</li>
     <li data-page="live" onclick="showPage('live')"><i class="fa-solid fa-play-circle"></i> Live Classes</li>
@@ -211,6 +212,13 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
     <div class="resource-item" onclick="resourceNotice('Text books')"><i class="fa-regular fa-file-lines res-icon-vid"></i><div><strong>Text Books</strong><small>Document resource placeholder</small></div></div>
     <div class="resource-item" onclick="resourceNotice('Practice book')"><i class="fa-regular fa-file-pdf res-icon-pdf"></i><div><strong>Practice Book</strong><small>PDF resource placeholder</small></div></div>
   </div>
+</section>
+
+<section id="page-mdcat-tutor" class="content page">
+  <div class="title">MDCAT AI Tutor</div>
+  <p class="subtitle">Personal study help for Physics, Chemistry, Biology and Logical Reasoning.</p>
+  <div class="notice">AI answers can make mistakes. Check important facts against your Sindh Board textbook and academy notes. Your chat is sent securely to Ijmatics' AI service; saved study notes stay on this device.</div>
+  <div id="ijm-student-tutor-root"></div>
 </section>
 
 <section id="page-guidance" class="content page">
@@ -1563,5 +1571,6 @@ if ("serviceWorker" in navigator) {
 </script>  
   <script src="/pwa-register.js"></script>
   <script src="/ai-assistant.js?v=1"></script>
+  <script src="/mdcat-ai-tutor.js?v=1"></script>
 </body>
 </html>
