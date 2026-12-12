@@ -14,8 +14,8 @@ Target: Android-first tutor for Sindh Board Class XII MDCAT preparation. Work st
 - Live voice session context includes selected subject/chapter, saved study memory and recent chat; context-window compression and session-resumption handles are enabled.
 - Live voice token requests have a best-effort per-student in-memory limit; provider quotas still apply.
 - Original CSS avatar with idle/listening/thinking/speaking states and audio-amplitude mouth motion. This is not a true 3D avatar.
-- Device-local study notes, chapter progress, interactive five-question MCQ practice, answer checking, explanations, score and detailed review of previous answers.
-- Optional device-local multi-chat history (off by default), TXT notes export, JSON backup/restore and clear-all local data control.
+- Device-local study notes, chapter progress, study-time timer, daily streak and total-time summaries, interactive five-question MCQ practice, answer checking, explanations, score, weak-topic review and chapter mastery summaries.
+- Optional device-local multi-chat history (off by default), Word-compatible study report export, JSON backup/restore and clear-all local data control.
 - Backup restore is restricted to the same Firebase UID.
 
 ## Still incomplete
@@ -23,9 +23,9 @@ Target: Android-first tutor for Sindh Board Class XII MDCAT preparation. Work st
 - Real Android Chrome end-to-end test of text, microphone capture, Live WebSocket, audio playback, session resumption, quizzes and backup/restore.
 - True 3D avatar, phoneme/viseme-accurate lip-sync, ARKit blendshapes and richer facial expressions.
 - Cloud-synced memory and quiz results, server-side learning analytics, LMS test-manager integration and admin-visible progress.
-- Dedicated drag-and-drop quiz engine, broader quiz formats, scheduled revision, streaks and mastery milestones.
+- Dedicated drag-and-drop quiz engine, broader quiz formats, scheduled revision reminders and richer mastery milestones.
 - Multiple student profiles and cross-device synchronization.
-- Export to DOCX/Word and complete data portability validation.
+- True DOCX generation (current export is Word-compatible HTML `.doc`) and complete data portability validation.
 - Full production security, privacy and accessibility review.
 
 ## Android-first acceptance checklist
@@ -39,7 +39,8 @@ Target: Android-first tutor for Sindh Board Class XII MDCAT preparation. Work st
 - [ ] Mark a chapter revised and confirm progress persists.
 - [ ] Generate a five-question quiz, complete it, and review saved mistakes.
 - [ ] Enable local chat saving, reopen a saved chat, and delete saved chats.
-- [ ] Export notes, back up and restore data on the same UID, then test clear-all.
+- [ ] Export the Word-compatible study report, back up and restore data on the same UID, then test clear-all.
+- [ ] Start/stop a study timer, background the page, and verify only visible study time is counted.
 - [ ] Verify microphone-off state after stopping and no background recording.
 - [ ] Verify free-tier quota errors are understandable and no paid billing is enabled.
 
