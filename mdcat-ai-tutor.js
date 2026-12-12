@@ -6,7 +6,7 @@ const API="https://janaiworker.jahangeerahmedu.workers.dev", STORE="ijmatics_stu
 const subjects=["Biology","Chemistry","Physics","Logical Reasoning"];
 const $=id=>root.querySelector("#"+id);
 let history=[],busy=false,recognition=null;
-root.innerHTML=\`
+root.innerHTML=`
 <style>
 #ijm-tutor-card{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
 #ijm-tutor-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:14px;border-bottom:1px solid var(--border)}
@@ -27,7 +27,7 @@ root.innerHTML=\`
 </style>
 <div id="ijm-tutor-card">
 <div id="ijm-tutor-toolbar">
-<div><label for="ijm-tutor-subject">Subject</label><select id="ijm-tutor-subject">\${subjects.map(x=>'<option>'+x+'</option>').join("")}</select></div>
+<div><label for="ijm-tutor-subject">Subject</label><select id="ijm-tutor-subject">${subjects.map(x=>'<option>'+x+'</option>').join("")}</select></div>
 <div><label for="ijm-tutor-chapter">Chapter / topic</label><input id="ijm-tutor-chapter" placeholder="e.g. AC Circuits"></div>
 <div><label for="ijm-tutor-mode">Learning mode</label><select id="ijm-tutor-mode"><option value="tutor">Explain a concept</option><option value="explain">Step-by-step solution</option><option value="mcq">MCQ practice</option><option value="plan">Study guidance</option><option value="review">Review my answer</option></select></div>
 </div>
@@ -43,7 +43,7 @@ root.innerHTML=\`
 <p style="font-size:11px;color:var(--muted);margin-bottom:9px">Save short reminders or weak topics. They can be included in your next tutor question.</p>
 <textarea id="ijm-tutor-notes" maxlength="3000" placeholder="Example: I often confuse XL and XC at resonance."></textarea>
 <div class="ijm-tutor-note-actions"><button id="ijm-tutor-save-notes" class="btn" type="button">Save notes</button><button id="ijm-tutor-clear-notes" class="btn btn-secondary" type="button">Clear notes</button></div>
-<p id="ijm-tutor-note-status" style="font-size:11px;color:var(--muted);margin-top:8px"></p></div>\`;
+<p id="ijm-tutor-note-status" style="font-size:11px;color:var(--muted);margin-top:8px"></p></div>`;
 const chat=$("ijm-tutor-chat"),input=$("ijm-tutor-input"),status=$("ijm-tutor-status"),sendButton=$("ijm-tutor-send"),usageLabel=$("ijm-tutor-usage"),notes=$("ijm-tutor-notes");
 function setStatus(m,b){status.textContent=m;status.style.color=b?"#b42318":"var(--muted)";}
 function currentUser(){return typeof signedInUser!=="undefined"?signedInUser:null;}
