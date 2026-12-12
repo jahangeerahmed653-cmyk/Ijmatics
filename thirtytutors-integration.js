@@ -213,11 +213,12 @@
     const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="ijmatics-tutor-backup.json"; a.click(); URL.revokeObjectURL(url); memoryStatus.textContent="Backup file prepared. Keep it private."; });
   document.getElementById("ijm-data-clear").addEventListener("click",()=>{
     if(busy){memoryStatus.textContent="Wait for the tutor response to finish before clearing data.";return;}
-    if(!window.confirm("Clear study memory, chapter progress, quiz results and saved chats from this device?"))return;
+    if(!window.confirm("Clear study memory, chapter progress, study sessions, quiz results and saved chats from this device?"))return;
+    if(studyStartedAt){studyAccumulated=0;studyStartedAt=0;stopStudyTicker();studyStartButton.disabled=false;studyStopButton.disabled=true;studyClock.textContent="No active session";}else{studyAccumulated=0;stopStudyTicker();}
     if(liveStarting||liveSocket)stopLive();stopSpeaking();activeQuiz=null;quizProgress.textContent="Not started";quizContent.replaceChildren();
     try{
       localStorage.removeItem(memoryKey());localStorage.removeItem(progressKey());localStorage.removeItem(quizResultsKey());localStorage.removeItem(chatsKey());localStorage.removeItem(studySessionsKey());localStorage.removeItem("ijmTutorSaveChats_v1_"+currentUid());
-      memoryBox.value="";chatSaveToggle.checked=false;history=[];currentChatId="chat-"+Date.now();progressCount.textContent="0 chapters revised";renderQuizHistory();renderSavedChats();messages.replaceChildren();addMessage("model","Your local tutor data was cleared. Start a new study session whenever you are ready.");memoryStatus.textContent="All local tutor data cleared from this device.";
+      memoryBox.value="";chatSaveToggle.checked=false;history=[];currentChatId="chat-"+Date.now();progressCount.textContent="0 chapters revised";renderStudyStats();renderQuizHistory();renderSavedChats();messages.replaceChildren();addMessage("model","Your local tutor data was cleared. Start a new study session whenever you are ready.");memoryStatus.textContent="All local tutor data cleared from this device.";
     }catch(_){memoryStatus.textContent="Could not clear all local data.";}
   });
   const backupInput=document.getElementById("ijm-backup-file");
