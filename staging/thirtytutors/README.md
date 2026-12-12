@@ -1,5 +1,12 @@
 # Ijmatics MDCAT AI Tutor — free staging implementation
 
+## Isolated staging preview
+
+- Root file `tutor-preview.html` is a standalone student sign-in preview. It uses Firebase Authentication only, does not load Firestore, and dynamically loads the root `thirtytutors-integration.js` after verified sign-in.
+- The preview uses the staging Cloudflare Worker for tutor requests; the production admin AI Worker script is not included.
+- Deploy the repository root as a static site so `tutor-preview.html` and `thirtytutors-integration.js` share the same root. The host's domain must be listed in Firebase Authentication's authorized domains. Do not add a new domain to production Firebase settings without approval.
+- The existing GeminiLaunch `ijmatics-staging` project is a ZIP-based site and cannot be read back. Its update was denied by the account's Free-plan editing entitlement, so that live site was not changed.
+
 ## Current implementation
 
 This is an original Ijmatics implementation inspired by publicly documented study-tutor features. The ThirtyTutors application itself is not being deployed or copied.
