@@ -55,6 +55,8 @@
     ' <p style="font-size:11px;color:var(--muted);margin:6px 0">Saved on this device only (not synced to the cloud). Add a short note you want the tutor to remember.</p>',
     ' <textarea id="ijm-memory-notes" maxlength="2500" placeholder="Example: I understand AC resonance, but need more practice with impedance…" style="width:100%;min-height:65px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--white);color:var(--text);font:inherit"></textarea>',
     ' <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" id="ijm-memory-save" type="button">Save study memory</button><button class="btn btn-secondary" id="ijm-memory-clear" type="button">Clear memory</button><button class="btn btn-secondary" id="ijm-mark-revised" type="button">Mark chapter revised</button><button class="btn btn-secondary" id="ijm-quiz-start" type="button">Start 5 MCQ practice</button></div>',
+    ' <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><strong style="font-size:13px">Study time tracker</strong><span id="ijm-study-today" style="font-size:12px;color:var(--muted)">Today: 0 min</span><span id="ijm-study-streak" style="font-size:12px;color:var(--muted)">Streak: 0 days</span><span id="ijm-study-total" style="font-size:12px;color:var(--muted)">Total: 0 min</span></div>',
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:7px;align-items:center"><button class="btn btn-secondary" id="ijm-study-start" type="button">Start study session</button><button class="btn btn-secondary" id="ijm-study-stop" type="button" disabled>Finish session</button><span id="ijm-study-clock" aria-live="polite" style="font-size:12px;color:var(--muted)">No active session</span></div>',
     ' <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" id="ijm-notes-export" type="button">Export study notes</button><button class="btn btn-secondary" id="ijm-data-backup" type="button">Backup my tutor data</button><button class="btn btn-secondary" id="ijm-data-restore" type="button">Restore backup</button><input id="ijm-backup-file" type="file" accept="application/json,.json" hidden></div>',
     ' <div style="margin-top:8px"><button class="btn btn-secondary" id="ijm-data-clear" type="button">Clear all tutor data on this device</button></div>',
     ' <div id="ijm-memory-status" aria-live="polite" style="font-size:11px;color:var(--muted);margin-top:7px"></div>',
@@ -150,8 +152,46 @@
   function currentUid(){ const u=typeof signedInUser!=="undefined"?signedInUser:null; return u&&u.uid?String(u.uid):"guest"; }
   function memoryKey(){ return "ijmTutorStudyMemory_v1_"+currentUid(); }
   function progressKey(){ return "ijmTutorProgress_v1_"+currentUid(); }
+  function studySessionsKey(){ return "ijmTutorStudySessions_v1_"+currentUid(); }
   function readLocal(key,fallback){ try { const value=JSON.parse(localStorage.getItem(key)||"null"); return value===null?fallback:value; } catch(_){ return fallback; } }
   function loadStudyData(){ memoryBox.value=String(readLocal(memoryKey(),"")||""); const items=readLocal(progressKey(),[]); progressCount.textContent=(Array.isArray(items)?items.length:0)+" chapters revised"; }
+  const studyStartButton=document.getElementById("ijm-study-start"),studyStopButton=document.getElementById("ijm-study-stop"),studyClock=document.getElementById("ijm-study-clock");
+  const studyToday=document.getElementById("ijm-study-today"),studyStreak=document.getElementById("ijm-study-streak"),studyTotal=document.getElementById("ijm-study-total");
+  let studyStartedAt=0,studyTicker=null,studyAccumulated=0;
+  function studyRows(){const rows=readLocal(studySessionsKey(),[]);return Array.isArray(rows)?rows.filter(x=>x&&typeof x.day==="string"&&Number.isFinite(Number(x.minutes))):[];}
+  function dayKey(date){return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");}
+  function renderStudyStats(){
+    const rows=studyRows(),today=dayKey(new Date()),todayMinutes=rows.filter(x=>x.day===today).reduce((n,x)=>n+Number(x.minutes),0);
+    const byDay={};rows.forEach(x=>byDay[x.day]=(byDay[x.day]||0)+Number(x.minutes));
+    let streak=0,d=new Date();if(!byDay[dayKey(d)])d.setDate(d.getDate()-1);
+    while(byDay[dayKey(d)]>0&&streak<365){streak++;d.setDate(d.getDate()-1);}
+    const total=rows.reduce((n,x)=>n+Number(x.minutes),0);
+    studyToday.textContent="Today: "+Math.round(todayMinutes+(studyStartedAt?studyAccumulated/60000:0))+" min";
+    studyStreak.textContent="Streak: "+streak+" day"+(streak===1?"":"s");
+    studyTotal.textContent="Total: "+Math.round(total+(studyStartedAt?studyAccumulated/60000:0))+" min";
+  }
+  function updateStudyClock(){
+    const elapsed=studyAccumulated+(studyStartedAt?Date.now()-studyStartedAt:0),seconds=Math.max(0,Math.floor(elapsed/1000));
+    studyClock.textContent=(studyStartedAt?"Session running · ":"Paused · ")+String(Math.floor(seconds/3600)).padStart(2,"0")+":"+String(Math.floor(seconds%3600/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+    renderStudyStats();
+  }
+  function startStudyTicker(){if(!studyTicker)studyTicker=setInterval(updateStudyClock,1000);}
+  function stopStudyTicker(){if(studyTicker){clearInterval(studyTicker);studyTicker=null;}}
+  studyStartButton.addEventListener("click",()=>{
+    if(currentUid()==="guest"){memoryStatus.textContent="Sign in to track study time on this device.";return;}
+    if(studyStartedAt)return;
+    studyStartedAt=Date.now();studyStartButton.disabled=true;studyStopButton.disabled=false;startStudyTicker();updateStudyClock();
+  });
+  studyStopButton.addEventListener("click",()=>{
+    if(!studyStartedAt)return;
+    studyAccumulated+=Date.now()-studyStartedAt;studyStartedAt=0;stopStudyTicker();
+    const minutes=Math.floor(studyAccumulated/60000);
+    if(minutes>0){const rows=studyRows();rows.push({day:dayKey(new Date()),minutes,subject:subject.value||"General",chapter:chapter.value||"General",savedAt:new Date().toISOString()});try{localStorage.setItem(studySessionsKey(),JSON.stringify(rows.slice(-500)));memoryStatus.textContent="Study session saved on this device.";}catch(_){memoryStatus.textContent="Could not save study session.";}}
+    studyAccumulated=0;studyStartButton.disabled=false;studyStopButton.disabled=true;studyClock.textContent="No active session";renderStudyStats();
+  });
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&studyStartedAt){studyAccumulated+=Date.now()-studyStartedAt;studyStartedAt=0;stopStudyTicker();studyStartButton.disabled=false;studyStopButton.disabled=true;studyClock.textContent="Session paused while page was hidden. Tap Start to resume.";renderStudyStats();}});
+  renderStudyStats();
+
   document.getElementById("ijm-memory-save").addEventListener("click",()=>{ if(currentUid()==="guest"){memoryStatus.textContent="Sign in to save your study memory on this device.";return;} try{localStorage.setItem(memoryKey(),memoryBox.value.trim().slice(0,2500));memoryStatus.textContent="Study memory saved on this device."; }catch(_){memoryStatus.textContent="Could not save. Check browser storage settings.";}});
   document.getElementById("ijm-memory-clear").addEventListener("click",()=>{ try{localStorage.removeItem(memoryKey());memoryBox.value="";memoryStatus.textContent="Study memory cleared from this device."; }catch(_){memoryStatus.textContent="Could not clear browser storage.";}});
   document.getElementById("ijm-mark-revised").addEventListener("click",()=>{ if(currentUid()==="guest"){memoryStatus.textContent="Sign in to track your progress.";return;} if(!chapter.value){memoryStatus.textContent="Select a chapter first.";return;} const items=readLocal(progressKey(),[]); const key=subject.value+"|"+chapter.value; if(!items.includes(key))items.push(key); try{localStorage.setItem(progressKey(),JSON.stringify(items));progressCount.textContent=items.length+" chapters revised";memoryStatus.textContent="Marked "+chapter.value+" as revised."; }catch(_){memoryStatus.textContent="Could not update progress.";}});
@@ -161,14 +201,14 @@
     const blob=new Blob([text],{type:"text/plain;charset=utf-8"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="ijmatics-study-notes.txt"; a.click(); URL.revokeObjectURL(url); memoryStatus.textContent="Study notes export prepared."; });
   document.getElementById("ijm-data-backup").addEventListener("click",()=>{
     if(currentUid()==="guest"){memoryStatus.textContent="Sign in before backing up tutor data.";return;}
-    const data={app:"Ijmatics MDCAT AI Tutor",version:1,uid:currentUid(),createdAt:new Date().toISOString(),memory:readLocal(memoryKey(),""),progress:readLocal(progressKey(),[]),quizResults:readLocal("ijmTutorQuizResults_v1_"+currentUid(),[]),chats:readChats()} ;
+    const data={app:"Ijmatics MDCAT AI Tutor",version:1,uid:currentUid(),createdAt:new Date().toISOString(),memory:readLocal(memoryKey(),""),progress:readLocal(progressKey(),[]),quizResults:readLocal("ijmTutorQuizResults_v1_"+currentUid(),[]),studySessions:studyRows(),chats:readChats()} ;
     const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="ijmatics-tutor-backup.json"; a.click(); URL.revokeObjectURL(url); memoryStatus.textContent="Backup file prepared. Keep it private."; });
   document.getElementById("ijm-data-clear").addEventListener("click",()=>{
     if(busy){memoryStatus.textContent="Wait for the tutor response to finish before clearing data.";return;}
     if(!window.confirm("Clear study memory, chapter progress, quiz results and saved chats from this device?"))return;
     if(liveStarting||liveSocket)stopLive();stopSpeaking();activeQuiz=null;quizProgress.textContent="Not started";quizContent.replaceChildren();
     try{
-      localStorage.removeItem(memoryKey());localStorage.removeItem(progressKey());localStorage.removeItem(quizResultsKey());localStorage.removeItem(chatsKey());localStorage.removeItem("ijmTutorSaveChats_v1_"+currentUid());
+      localStorage.removeItem(memoryKey());localStorage.removeItem(progressKey());localStorage.removeItem(quizResultsKey());localStorage.removeItem(chatsKey());localStorage.removeItem(studySessionsKey());localStorage.removeItem("ijmTutorSaveChats_v1_"+currentUid());
       memoryBox.value="";chatSaveToggle.checked=false;history=[];currentChatId="chat-"+Date.now();progressCount.textContent="0 chapters revised";renderQuizHistory();renderSavedChats();messages.replaceChildren();addMessage("model","Your local tutor data was cleared. Start a new study session whenever you are ready.");memoryStatus.textContent="All local tutor data cleared from this device.";
     }catch(_){memoryStatus.textContent="Could not clear all local data.";}
   });
@@ -178,9 +218,9 @@
     const file=backupInput.files&&backupInput.files[0]; if(!file)return;
     try{ if(file.size>4000000)throw new Error("Backup file is too large."); const data=JSON.parse(await file.text());
       if(!data||data.app!=="Ijmatics MDCAT AI Tutor"||data.version!==1||data.uid!==currentUid())throw new Error("This backup does not belong to the signed-in account or is not supported.");
-      if(typeof data.memory!=="string"||!Array.isArray(data.progress)||!Array.isArray(data.quizResults))throw new Error("Backup structure is invalid.");
+      if(typeof data.memory!=="string"||!Array.isArray(data.progress)||!Array.isArray(data.quizResults)||!Array.isArray(data.studySessions||[]))throw new Error("Backup structure is invalid.");
       localStorage.setItem(memoryKey(),data.memory.slice(0,2500)); localStorage.setItem(progressKey(),JSON.stringify(data.progress.filter(x=>typeof x==="string").slice(0,200)));
-      localStorage.setItem("ijmTutorQuizResults_v1_"+currentUid(),JSON.stringify(data.quizResults.filter(x=>x&&typeof x==="object"&&Number.isFinite(Number(x.score))&&Number.isFinite(Number(x.total))).slice(0,30)));
+      localStorage.setItem("ijmTutorQuizResults_v1_"+currentUid(),JSON.stringify(data.quizResults.filter(x=>x&&typeof x==="object"&&Number.isFinite(Number(x.score))&&Number.isFinite(Number(x.total))).slice(0,30)));\n      localStorage.setItem(studySessionsKey(),JSON.stringify((data.studySessions||[]).filter(x=>x&&typeof x.day==="string"&&Number.isFinite(Number(x.minutes))).slice(-500)));renderStudyStats();
       const restoredChats=(Array.isArray(data.chats)?data.chats:[]).filter(x=>x&&typeof x.id==="string"&&Array.isArray(x.history)).slice(0,20).map(x=>({id:x.id.slice(0,80),title:String(x.title||"Saved chat").slice(0,55),updatedAt:String(x.updatedAt||""),history:x.history.filter(h=>h&&["user","model"].includes(h.role)&&typeof h.text==="string").slice(-30).map(h=>({role:h.role,text:h.text.slice(0,4000)}))}));
       localStorage.setItem(chatsKey(),JSON.stringify(restoredChats));
       loadStudyData(); renderQuizHistory(); renderSavedChats(); memoryStatus.textContent="Backup restored on this device."; 
