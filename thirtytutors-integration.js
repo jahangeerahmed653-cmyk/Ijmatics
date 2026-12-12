@@ -159,6 +159,7 @@
   const studyToday=document.getElementById("ijm-study-today"),studyStreak=document.getElementById("ijm-study-streak"),studyTotal=document.getElementById("ijm-study-total");
   let studyStartedAt=0,studyTicker=null,studyAccumulated=0;
   function studyRows(){const rows=readLocal(studySessionsKey(),[]);return Array.isArray(rows)?rows.filter(x=>x&&typeof x.day==="string"&&Number.isFinite(Number(x.minutes))):[];}
+  function saveStudyChunk(milliseconds){const minutes=Math.floor(Math.max(0,milliseconds)/60000);if(!minutes)return;const rows=studyRows();rows.push({day:dayKey(new Date()),minutes,subject:subject.value||"General",chapter:chapter.value||"General",savedAt:new Date().toISOString()});try{localStorage.setItem(studySessionsKey(),JSON.stringify(rows.slice(-500)));memoryStatus.textContent="Study time saved on this device.";}catch(_){memoryStatus.textContent="Could not save study time.";}}
   function dayKey(date){return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");}
   function renderStudyStats(){
     const rows=studyRows(),today=dayKey(new Date()),todayMinutes=rows.filter(x=>x.day===today).reduce((n,x)=>n+Number(x.minutes),0);
@@ -185,11 +186,11 @@
   studyStopButton.addEventListener("click",()=>{
     if(!studyStartedAt)return;
     studyAccumulated+=Date.now()-studyStartedAt;studyStartedAt=0;stopStudyTicker();
-    const minutes=Math.floor(studyAccumulated/60000);
-    if(minutes>0){const rows=studyRows();rows.push({day:dayKey(new Date()),minutes,subject:subject.value||"General",chapter:chapter.value||"General",savedAt:new Date().toISOString()});try{localStorage.setItem(studySessionsKey(),JSON.stringify(rows.slice(-500)));memoryStatus.textContent="Study session saved on this device.";}catch(_){memoryStatus.textContent="Could not save study session.";}}
+    saveStudyChunk(studyAccumulated);
     studyAccumulated=0;studyStartButton.disabled=false;studyStopButton.disabled=true;studyClock.textContent="No active session";renderStudyStats();
   });
-  document.addEventListener("visibilitychange",()=>{if(document.hidden&&studyStartedAt){studyAccumulated+=Date.now()-studyStartedAt;studyStartedAt=0;stopStudyTicker();studyStartButton.disabled=false;studyStopButton.disabled=true;studyClock.textContent="Session paused while page was hidden. Tap Start to resume.";renderStudyStats();}});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&studyStartedAt){studyAccumulated+=Date.now()-studyStartedAt;studyStartedAt=0;stopStudyTicker();saveStudyChunk(studyAccumulated);studyAccumulated=0;studyStartButton.disabled=false;studyStopButton.disabled=true;studyClock.textContent="Session paused while page was hidden. Tap Start to resume.";renderStudyStats();}});
+  window.addEventListener("pagehide",()=>{if(studyStartedAt){studyAccumulated+=Date.now()-studyStartedAt;studyStartedAt=0;stopStudyTicker();saveStudyChunk(studyAccumulated);studyAccumulated=0;}});
   renderStudyStats();
 
   document.getElementById("ijm-memory-save").addEventListener("click",()=>{ if(currentUid()==="guest"){memoryStatus.textContent="Sign in to save your study memory on this device.";return;} try{localStorage.setItem(memoryKey(),memoryBox.value.trim().slice(0,2500));memoryStatus.textContent="Study memory saved on this device."; }catch(_){memoryStatus.textContent="Could not save. Check browser storage settings.";}});
