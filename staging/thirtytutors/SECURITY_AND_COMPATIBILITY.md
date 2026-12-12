@@ -5,7 +5,7 @@ Target: Ijmatics staging only
 
 ## Decision
 
-**Do not publish the upstream ThirtyTutors server to the public internet in its current form.** The current Ijmatics work is only an iframe integration shell. No running tutor server exists, and no public URL should be configured until the blockers below are resolved.
+**Do not publish the upstream ThirtyTutors server to the public internet in its current form.** Ijmatics has since moved beyond the earlier iframe-shell proposal: the current staging branch contains an original browser tutor and a separate authenticated Cloudflare Worker. This is still a staging implementation, not a production approval. No upstream ThirtyTutors server is deployed.
 
 ## What the upstream project actually is
 
@@ -13,7 +13,24 @@ ThirtyTutors describes itself as a self-hosted, real-time **language tutor** pow
 
 The upstream README lists Windows and macOS as supported, says Linux likely works but is untested, and recommends a local desktop-style installation. Its browser-server mode is documented for development/source checkout, not as a hardened multi-user web deployment.
 
-## Security blockers found in source
+## Current Ijmatics staging implementation
+
+- Browser assets are on the dedicated GitHub branch `ai-tutor-reliability-staging`; production `main` is not changed by this work.
+- Text tutor and Live token routes are on the staging Cloudflare Worker. The Worker verifies Firebase ID tokens and requires verified student email before accepting student tutor requests.
+- Gemini credentials remain server-side in Worker secrets; browser code contains no Gemini API key.
+- Text request payloads and history are bounded. In-memory per-student request limits are best-effort only and can reset when Worker isolates restart; they are not a durable abuse-prevention system.
+- Live sessions use short-lived Gemini ephemeral tokens, with explicit microphone consent, mute/stop controls and page-background shutdown.
+- Study notes, saved chats, quiz results, study sessions and progress are browser-local and are not cloud-synced. Clearing browser data or changing devices can remove access unless the student exports a backup.
+- Browser speech recognition and synthesis availability varies by Android browser and installed speech services. Microphone permission, Live audio playback, WebSocket reconnect and background behavior still require a real Android Chrome test.
+- The quiz currently generates questions through Gemini and scores answers in the browser. It is a practice aid, not a secure examination system; answer keys and generated content are not protected as a high-stakes assessment.
+- The animated avatar is original CSS/DOM animation, not a true 3D model or ARKit blendshape system.
+- No production domain, live Ijmatics deployment, or GeminiLaunch staging replacement is authorized by this review.
+
+## Current staging release gate
+
+Do not replace the GeminiLaunch staging site until the bundled static files have been packaged and inspected together, the actual HTML/script integration has been verified in a browser, and the Android microphone/text/quiz flows have passed manual testing. The main Ijmatics production site must remain untouched.
+
+## Upstream ThirtyTutors security blockers found in source
 
 1. **No authentication boundary was found on the application routes.** The WebSocket handler at `/ws/session` accepts the browser connection directly. The REST API exposes profile CRUD and other profile operations. A one-student audience does not make a publicly reachable unauthenticated server safe.
 2. **Gemini API keys are stored in the local profile JSON.** The profile creation route accepts an `api_key` field, and the profile store persists profile objects to disk. If the service is exposed without authentication, a stranger may be able to interact with profile APIs or the live-session endpoint; this is not acceptable for a student's key or conversation data.
