@@ -22,6 +22,7 @@ The upstream README lists Windows and macOS as supported, says Linux likely work
 - Live sessions use short-lived Gemini ephemeral tokens, with explicit microphone consent, mute/stop controls and page-background shutdown.
 - Study notes, saved chats, quiz results, study sessions and progress are browser-local and are not cloud-synced. Clearing browser data or changing devices can remove access unless the student exports a backup.
 - Browser speech recognition and synthesis availability varies by Android browser and installed speech services. Microphone permission, Live audio playback, WebSocket reconnect and background behavior still require a real Android Chrome test.
+- The isolated `tutor-preview.html` entry point loads Firebase Authentication only and does not import the Firestore SDK or the production admin AI script. The host origin still needs to be an authorized Firebase Auth domain; do not change production authorized domains without explicit approval.
 - The quiz currently generates questions through Gemini and scores answers in the browser. It is a practice aid, not a secure examination system; answer keys and generated content are not protected as a high-stakes assessment.
 - The animated avatar is original CSS/DOM animation, not a true 3D model or ARKit blendshape system.
 - No production domain, live Ijmatics deployment, or GeminiLaunch staging replacement is authorized by this review.
