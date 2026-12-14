@@ -1,0 +1,61 @@
+name: JanAI Stage 1 source checks
+
+on:
+  pull_request:
+    paths:
+      - 'janaiworker.js'
+      - 'ai-assistant.js'
+      - 'tests/janai-worker.test.mjs'
+      - '.github/workflows/janai-stage1-check.yml'
+  push:
+    branches:
+      - feature/janai-autonomous-admin-stage1
+    paths:
+      - 'janaiworker.js'
+      - 'ai-assistant.js'
+      - 'tests/janai-worker.test.mjs'
+      - '.github/workflows/janai-stage1-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-security-guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker module syntax
+        run: node --input-type=module --check < janaiworker.js
+      - name: Check admin UI syntax
+        run: node --check ai-assistant.js
+      - name: Run mocked Worker integration tests
+        run: node --experimental-default-type=module --test tests/janai-worker.test.mjs
+      - name: Verify notice confirmation is server-signed
+        shell: bash
+        run: |
+          grep -q 'verifyPendingActions(body.approvalToken,identity.uid,env)' janaiworker.js
+          grep -q 'signPendingActions({uid:identity.uid' janaiworker.js
+          grep -q 'approvalToken});' ai-assistant.js
+          grep -q 'SUBJECT_CHAPTERS' janaiworker.js
+          grep -q 'The subject or chapter does not match Ijmatics' janaiworker.js
+          grep -q 'needs an explanation' janaiworker.js
+          grep -q "name:'publish_secure_test'" janaiworker.js
+          grep -q 'Publishing requires a clear, positive instruction' janaiworker.js
+          grep -q "name:'delete_site_record'" janaiworker.js
+          grep -q 'hasExplicitDeleteIntent(body.message)' janaiworker.js
+          grep -q 'DELETE_COLLECTIONS.has(collection)' janaiworker.js
+          grep -q 'Refusing to use a default Firebase project' janaiworker.js
+          grep -q 'name = "janaiworker-staging"' wrangler.janai.toml
+          grep -q 'main = "janaiworker.js"' wrangler.janai.toml
+          grep -q 'binding = "AI"' wrangler.janai.toml
+          if grep -q 'name = "janaiworker"' wrangler.janai.toml; then
+            echo 'The JanAI Wrangler config must not target the production Worker by default.'
+            exit 1
+          fi
+          if grep -q 'body.pendingActions' janaiworker.js; then
+            echo 'Unsafe browser-supplied pending actions remain in the Worker.'
+            exit 1
+          fi

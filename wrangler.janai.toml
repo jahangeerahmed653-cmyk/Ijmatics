@@ -1,0 +1,16 @@
+name = "janaiworker-staging"
+main = "janaiworker.js"
+compatibility_date = "2026-12-04"
+workers_dev = true
+
+[vars]
+GEMINI_MODEL = "gemini-3.8-flash"
+
+[ai]
+binding = "AI"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
