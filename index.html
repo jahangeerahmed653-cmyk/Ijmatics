@@ -647,7 +647,7 @@ async function s1Submit(auto){
  if(r.mode==='preview'){r.phase='review';r.key=r.previewKey;s1Render();return}
  try{
   await db.collection('users').doc(signedInUser.uid).collection('results').doc(t.id).set({testId:t.id,testTitle:t.title||'Chapter Test',subject:t.subject,chapter:t.chapter,total:t.questions.length,selected:r.selected,autoSubmitted:!!auto,createdAt:s1Ts()});
-  r.phase='review';r.key=await s1FetchKey(t.id);s1Render();
+  r.phase='review';r.key=await s1FetchKey(t.id);if(!r.key){const rd=await db.collection('testReferences').doc(t.id).get();if(rd.exists)(t.questions||[]).forEach((q,i)=>{const ref=(rd.data().references||[])[i];if(ref)q.reference=ref})}s1Render();
  }catch(e){
   console.error(e);r.submitting=false;toast('Could not save your result. Check your connection and try again.');
   r.phase='run';r.deadline=Math.max(r.deadline,Date.now()+60000);s1Timer=setInterval(s1Tick,500);s1Render();
@@ -680,9 +680,10 @@ startPublishedTest=async function(testId,index){
 };
 async function s1ReviewResult(testId,index){
  try{
-  const [rs,ts]=await Promise.all([db.collection('users').doc(signedInUser.uid).collection('results').doc(testId).get(),db.collection('tests').doc(testId).get()]);
+  const [rs,ts,rd]=await Promise.all([db.collection('users').doc(signedInUser.uid).collection('results').doc(testId).get(),db.collection('tests').doc(testId).get(),db.collection('testReferences').doc(testId).get()]);
   if(!rs.exists||!ts.exists){toast('Result details are not available.');return}
-  const t={id:ts.id,...ts.data()},res=rs.data();
+  const t={id:ts.id,...ts.data()},res=rs.data(),refs=rd.exists?(rd.data().references||[]):[];
+  (t.questions||[]).forEach((q,i)=>{if(refs[i])q.reference=refs[i]});
   s1Open({mode:'live',test:t,index});
   const r=s1Runner;r.selected=res.selected||[];r.key=await s1FetchKey(testId);r.phase='review';s1Render();
  }catch(e){console.error(e);toast('Could not load this result.')}
