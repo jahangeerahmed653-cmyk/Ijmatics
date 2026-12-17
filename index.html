@@ -804,7 +804,7 @@ async function s1EditTest(id){
   document.getElementById('admin-test-subject').value=t.subject;populateChapterSelect('admin-test-subject','admin-test-chapter');document.getElementById('admin-test-chapter').value=t.chapter;
   document.getElementById('admin-test-title').value=t.title||'';document.getElementById('admin-test-instructions').value=t.instructions||'';document.getElementById('admin-test-duration').value=t.duration||20;document.getElementById('admin-test-release').value=t.release||'immediate';
   document.getElementById('admin-test-questions').innerHTML='';adminQuestionCount=0;
-  (t.questions||[]).forEach((q,i)=>addAdminQuestion({question:q.question,options:q.options,answer:q.answer!==undefined?q.answer:(k.answers||[])[i],explanation:q.explanation!==undefined?q.explanation:(k.explanations||[])[i],reference:(rd.exists&&(rd.data().references||[])[i])||{}}));
+  (t.questions||[]).forEach((q,i)=>addAdminQuestion({question:q.question,options:q.options,answer:q.answer!==undefined?q.answer:(k.answers||[])[i],explanation:q.explanation!==undefined?q.explanation:(k.explanations||[])[i],reference:(rd.exists&&(rd.data().references||[])[i])||q.reference||{}}));
   if(!(t.questions||[]).length)addAdminQuestion();
   const l=document.getElementById('s1-edit-label');if(l)l.textContent='Editing: '+(t.title||'')+' — Publish saves changes; Save draft unpublishes it.';
   document.getElementById('admin-test-title').scrollIntoView({behavior:'smooth',block:'center'});
