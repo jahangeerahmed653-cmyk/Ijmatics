@@ -740,13 +740,16 @@ function s1Collect(publish){
  if(!chapter||!title){toast('Choose subject and chapter and enter a title.');return null}
  const boxes=[...document.querySelectorAll('#admin-test-questions>.card')];
  if(publish&&!boxes.length){toast('Add at least one MCQ before publishing.');return null}
- const questions=[],answers=[],explanations=[];
+ const questions=[],answers=[],explanations=[],references=[];
  for(const b of boxes){
   const question=b.querySelector('[data-q="text"]').value.trim(),options=[0,1,2,3].map(n=>b.querySelector('[data-opt="'+n+'"]').value.trim());
   if(!question||options.some(x=>!x)){toast('Complete every question and all four options.');return null}
-  const reference={textbookTitle:b.querySelector('[data-ref="title"]').value.trim(),board:b.querySelector('[data-ref="board"]').value.trim(),edition:b.querySelector('[data-ref="edition"]').value.trim(),chapter:b.querySelector('[data-ref="chapter"]').value.trim(),topic:b.querySelector('[data-ref="topic"]').value.trim(),printedPage:b.querySelector('[data-ref="page"]').value.trim(),fullParagraph:b.querySelector('[data-ref="paragraph"]').value.trim(),verificationStatus:b.querySelector('[data-ref="status"]').value};if(reference.verificationStatus==='verified'&&(!reference.textbookTitle||!reference.board||!reference.printedPage||!reference.fullParagraph)){toast('A reference marked verified must include textbook title, board, printed page, and the exact paragraph.');return null}questions.push({question,options,reference});answers.push(Number(b.querySelector('[data-q="answer"]').value));explanations.push(b.querySelector('[data-q="explanation"]').value.trim());
+  const val=(key)=>b.querySelector('[data-ref="'+key+'"]')?.value?.trim()||'';
+  const reference={textbookTitle:val('title'),board:val('board'),edition:val('edition'),chapter:val('chapter'),topic:val('topic'),printedPage:val('page'),fullParagraph:val('paragraph'),verificationStatus:val('status')||'needs_review'};
+  if(reference.verificationStatus==='verified'&&(!reference.textbookTitle||!reference.board||!reference.printedPage||!reference.fullParagraph)){toast('A reference marked verified must include textbook title, board, printed page, and the exact paragraph.');return null}
+  questions.push({question,options});references.push(reference);answers.push(Number(b.querySelector('[data-q="answer"]').value));explanations.push(b.querySelector('[data-q="explanation"]').value.trim());
  }
- return {subject,chapter,title,duration,instructions,release,questions,answers,explanations};
+ return {subject,chapter,title,duration,instructions,release,questions,answers,explanations,references};
 }
 async function s1SaveTest(publish){
  if(!requireAdmin())return;
@@ -756,6 +759,7 @@ async function s1SaveTest(publish){
   const ref=s1.editingId?db.collection('tests').doc(s1.editingId):db.collection('tests').doc();
   const data={subject:f.subject,chapter:f.chapter,title:f.title,instructions:f.instructions,duration:f.duration,release:f.release,questions:f.questions,published:!!publish,secured:true,updatedAt:s1Ts()};
   const batch=db.batch();
+  batch.set(db.collection('testReferences').doc(ref.id),{references:f.references,updatedAt:s1Ts()});
   if(s1.editingId)batch.update(ref,data);else{data.createdAt=s1Ts();data.createdBy=signedInUser.email;data.answersReleased=false;batch.set(ref,data)}
   batch.set(db.collection('testKeys').doc(ref.id),{answers:f.answers,explanations:f.explanations,updatedAt:s1Ts()});
   await batch.commit();
@@ -790,14 +794,14 @@ async function s1LoadAdminTests(){
 async function s1EditTest(id){
  if(!requireAdmin())return;
  try{
-  const [td,kd]=await Promise.all([db.collection('tests').doc(id).get(),db.collection('testKeys').doc(id).get()]);
+  const [td,kd,rd]=await Promise.all([db.collection('tests').doc(id).get(),db.collection('testKeys').doc(id).get(),db.collection('testReferences').doc(id).get()]);
   if(!td.exists){toast('Test not found.');return}
   const t=td.data(),k=kd.exists?kd.data():{answers:[],explanations:[]};
   s1.editingId=id;
   document.getElementById('admin-test-subject').value=t.subject;populateChapterSelect('admin-test-subject','admin-test-chapter');document.getElementById('admin-test-chapter').value=t.chapter;
   document.getElementById('admin-test-title').value=t.title||'';document.getElementById('admin-test-instructions').value=t.instructions||'';document.getElementById('admin-test-duration').value=t.duration||20;document.getElementById('admin-test-release').value=t.release||'immediate';
   document.getElementById('admin-test-questions').innerHTML='';adminQuestionCount=0;
-  (t.questions||[]).forEach((q,i)=>addAdminQuestion({question:q.question,options:q.options,answer:q.answer!==undefined?q.answer:(k.answers||[])[i],explanation:q.explanation!==undefined?q.explanation:(k.explanations||[])[i],reference:q.reference||{}}));
+  (t.questions||[]).forEach((q,i)=>addAdminQuestion({question:q.question,options:q.options,answer:q.answer!==undefined?q.answer:(k.answers||[])[i],explanation:q.explanation!==undefined?q.explanation:(k.explanations||[])[i],reference:(rd.exists&&(rd.data().references||[])[i])||{}}));
   if(!(t.questions||[]).length)addAdminQuestion();
   const l=document.getElementById('s1-edit-label');if(l)l.textContent='Editing: '+(t.title||'')+' — Publish saves changes; Save draft unpublishes it.';
   document.getElementById('admin-test-title').scrollIntoView({behavior:'smooth',block:'center'});
