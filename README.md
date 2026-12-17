@@ -14,4 +14,4 @@ Educational platform for students.
 - PDF study materials
 
 ## Website
-https://ijmatic.netlify.app/
+https://ijmatics-staging.geminilaunch.org
