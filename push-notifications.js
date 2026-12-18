@@ -78,5 +78,15 @@
     const firebaseAuth=(typeof auth!=="undefined")?auth:null;
     if(firebaseAuth?.onAuthStateChanged) firebaseAuth.onAuthStateChanged(user=>{if(user) refreshStatus(); else status("Sign in to connect notifications.");});
   });
+  window.ijmAnnouncePush = async function(payload) {
+    const firebaseAuth=(typeof auth!=="undefined")?auth:null;
+    const user=firebaseAuth?.currentUser;
+    if(!user) throw new Error("Admin sign-in required for push announcement.");
+    const token=await user.getIdToken();
+    const response=await fetch(API+"/admin/push/announce",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error||"Push announcement failed.");
+    return data;
+  };
   window.ijmRefreshPushStatus=refreshStatus;
 })();
