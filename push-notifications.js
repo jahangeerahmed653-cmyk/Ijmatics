@@ -13,7 +13,8 @@
     return Uint8Array.from(raw,c=>c.charCodeAt(0));
   };
   async function api(path, method="GET", body) {
-    const user=window.auth?.currentUser;
+    const firebaseAuth=(typeof auth!=="undefined")?auth:null;
+    const user=firebaseAuth?.currentUser;
     if(!user) throw new Error("Please sign in again to enable notifications.");
     const token=await user.getIdToken();
     const response=await fetch(API+path,{method,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
@@ -73,7 +74,8 @@
       if(event.data?.type==="IJMATICS_PUSH") addInAppNotification(event.data);
       if(event.data?.type==="IJMATICS_OPEN_URL" && event.data.url) location.href=event.data.url;
     });
-    if(window.auth?.onAuthStateChanged) window.auth.onAuthStateChanged(user=>{if(user) refreshStatus(); else status("Sign in to connect notifications.");});
+    const firebaseAuth=(typeof auth!=="undefined")?auth:null;
+    if(firebaseAuth?.onAuthStateChanged) firebaseAuth.onAuthStateChanged(user=>{if(user) refreshStatus(); else status("Sign in to connect notifications.");});
   });
   window.ijmRefreshPushStatus=refreshStatus;
 })();
