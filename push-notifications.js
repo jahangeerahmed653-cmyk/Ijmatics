@@ -25,7 +25,8 @@
   async function refreshStatus() {
     if(!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)){status("This browser does not support push notifications.");return;}
     if(Notification.permission==="denied"){status("Notifications are blocked in browser settings. Allow them for this site, then retry.");return;}
-    if(!window.auth?.currentUser){status("Sign in to connect notifications.");return;}
+    const firebaseAuth=(typeof auth!=="undefined")?auth:null;
+    if(!firebaseAuth?.currentUser){status("Sign in to connect notifications.");return;}
     try {
       const reg=await navigator.serviceWorker.ready;
       const sub=await reg.pushManager.getSubscription();
