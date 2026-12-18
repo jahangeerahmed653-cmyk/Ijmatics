@@ -37,13 +37,13 @@ let firebaseKeysExpiry = 0;
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (request.method === "OPTIONS") return response(null, 204, {}, request);
+    if (request.method === "OPTIONS") return response(null, 204);
     try {
       if (url.pathname === "/health" && request.method === "GET") {
-        return json({ ok: true, service: "ijmatics-email-scheduler" }, 200, request);
+        return json({ ok: true, service: "ijmatics-email-scheduler" });
       }
       if (url.pathname === "/unsubscribe" && request.method === "GET") {
-        return html(await unsubscribePage(url.searchParams.get("uid") || "", url.searchParams.get("token") || "", env), 200, request);
+        return html(await unsubscribePage(url.searchParams.get("uid") || "", url.searchParams.get("token") || "", env));
       }
       if (url.pathname === "/unsubscribe" && request.method === "POST") {
         return await unsubscribePost(request, env);
@@ -51,10 +51,10 @@ export default {
       if (url.pathname === "/api/campaign" && request.method === "POST") {
         return await campaignApi(request, env, ctx);
       }
-      return json({ error: "Not found." }, 404, request);
+      return json({ error: "Not found." }, 404);
     } catch (e) {
       console.error("Request failed:", safeError(e));
-      return json({ error: e.message || "Internal server error." }, 500, request);
+      return json({ error: e.message || "Internal server error." }, 500);
     }
   },
 
@@ -65,29 +65,23 @@ export default {
 
 /* HTTP and validation */
 
-function cors(request) {
-  const origin = request.headers.get("Origin") || "";
-  const allowedOrigins = new Set([
-    "https://ijmatics-public.geminilaunch.org",
-    "https://ijmatics-staging.geminilaunch.org",
-    "https://ijmatics.geminilaunch.org"
-  ]);
+function cors() {
   return {
-    "Access-Control-Allow-Origin": allowedOrigins.has(origin) ? origin : "null",
+    "Access-Control-Allow-Origin": "https://ijmatics-public.geminilaunch.org",
     "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
 }
-function response(body, status = 200, headers = {}, request = null) {
-  return new Response(body, { status, headers: { ...(request ? cors(request) : {}), ...headers } });
+function response(body, status = 200, headers = {}) {
+  return new Response(body, { status, headers: { ...cors(), ...headers } });
 }
-function json(data, status = 200, request = null) {
-  return response(JSON.stringify(data), status, { "Content-Type": "application/json; charset=utf-8" }, request);
+function json(data, status = 200) {
+  return response(JSON.stringify(data), status, { "Content-Type": "application/json; charset=utf-8" });
 }
-function html(value, status = 200, request = null) {
-  return response(value, status, { "Content-Type": "text/html; charset=utf-8" }, request);
+function html(value, status = 200) {
+  return response(value, status, { "Content-Type": "text/html; charset=utf-8" });
 }
 function safeError(e) {
   return { name: e?.name || "Error", message: String(e?.message || e).slice(0, 500) };
