@@ -151,7 +151,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
   <div class="header-left"><i class="fa-solid fa-bars menu-btn" onclick="toggleMenu()"></i><div class="brand-small">Ijmatics</div><div class="batch">MDCAT Batch <i class="fa-solid fa-chevron-down" style="font-size:9px"></i></div></div>
   <div class="header-right">
     <i class="fa-brands fa-youtube" style="color:#dc3545" title="YouTube"></i>
-    <div class="user-menu"><i class="fa-solid fa-bell" onclick="toggleDropdown('notif-dd')"></i><div id="notif-dd" class="dropdown notif-dropdown"><div class="notif-header"><i class="fa-solid fa-bell"></i> Notifications are currently demo-only. New announcements will appear here when connected to a backend.</div></div></div>
+    <div class="user-menu"><i class="fa-solid fa-bell" onclick="toggleDropdown('notif-dd')"></i><div id="notif-dd" class="dropdown notif-dropdown"><div class="notif-header"><i class="fa-solid fa-bell"></i> Ijmatics alerts</div><div id="ijm-notif-status" style="font-size:11px;color:#607078;padding:10px 2px">Checking notification status…</div><button id="ijm-enable-push" class="btn full" type="button" style="font-size:12px;padding:9px;margin-bottom:8px">Enable notifications</button><div id="ijm-notif-list" aria-live="polite" style="font-size:12px;color:#526168">No new notifications.</div></div></div>
     <i class="fa-solid fa-moon" onclick="toggleTheme()" title="Toggle theme"></i>
     <div class="user-menu"><i class="fa-regular fa-circle-user" onclick="toggleDropdown('user-dd')"></i><div id="user-dd" class="dropdown"><div class="dropdown-item" onclick="showPage('profile')"><i class="fa-solid fa-gear"></i> Settings / Profile</div><div class="dropdown-item logout" onclick="showLogoutModal()"><i class="fa-solid fa-power-off"></i> Logout</div></div></div>
   </div>
@@ -1540,6 +1540,7 @@ try{ijmInit()}catch(e){console.warn('MCQ bulk importer not loaded',e)}
   
   
   <script src="/pwa-register.js"></script>
+  <script src="/push-notifications.js?v=1"></script>
   <script src="/ai-assistant.js?v=3"></script>
 </body>
 </html>
