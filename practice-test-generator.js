@@ -6,7 +6,7 @@ const presets={pmdc:[15,70,15],balanced:[40,40,20],beginner:[60,30,10],challenge
 let pool=[],history={};
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function say(v){$('ijg-status').textContent=v;}
-function scaled(total){const sum=base.reduce((n,x)=>n+x[1],0);const a=base.map(x=>({name:x[0],raw:x[1]*total/sum,n:Math.floor(x[1]*total/sum)}));let rem=total-a.reduce((n,x)=>n+x.n,0);a.slice().sort((x,y)=>(y.raw-y.n)-(x.raw-x.n)).slice(0,rem).forEach(x=>x.n++);return a;}
+function activeBase(){const scope=$('ijg-scope').value;if(scope==='science')return base.filter(x=>['Biology','Chemistry','Physics'].includes(x[0]));if(scope==='biology'||scope==='chemistry'||scope==='physics')return base.filter(x=>x[0].toLowerCase()===scope);return base;}\nfunction scaled(total){const chosen=activeBase(),sum=chosen.reduce((n,x)=>n+x[1],0);const a=chosen.map(x=>({name:x[0],raw:x[1]*total/sum,n:Math.floor(x[1]*total/sum)}));let rem=total-a.reduce((n,x)=>n+x.n,0);a.slice().sort((x,y)=>(y.raw-y.n)-(x.raw-x.n)).slice(0,rem).forEach(x=>x.n++);return a;}
 function renderQuotas(){const total=Number($('ijg-count').value);const rows=scaled(total);$('ijg-quotas').innerHTML=rows.map(x=>'<div class="ijg-quota"><label>'+esc(x.name)+'</label><input type="number" min="0" max="'+total+'" data-quota="'+esc(x.name)+'" value="'+x.n+'"></div>').join('');summary();}
 function quotaValues(){return [...document.querySelectorAll('[data-quota]')].map(x=>({name:x.dataset.quota,count:Math.max(0,Number(x.value)||0)}));}
 function summary(){const total=Number($('ijg-count').value),q=quotaValues(),sum=q.reduce((n,x)=>n+x.count,0),d=['easy','medium','hard'].map(x=>Number($('ijg-'+x).value)||0),dt=d.reduce((a,b)=>a+b,0);$('ijg-difficulty-total').textContent='Difficulty total: '+dt+'%';$('ijg-summary').innerHTML='<b>'+total+' questions</b> · '+(Number($('ijg-duration').value)||0)+' minutes<br>'+q.map(x=>esc(x.name)+': '+x.count).join(' · ')+'<br>Difficulty: '+d.join('% / ')+'%';if(sum!==total)$('ijg-summary').innerHTML+='<p style="color:#c87916">Subject quotas currently total '+sum+'; adjust them to '+total+'.</p>';if(dt!==100)$('ijg-summary').innerHTML+='<p style="color:#c87916">Difficulty percentages must total 100%.</p>';}
@@ -14,7 +14,7 @@ function shuffle(a){const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math
 function difficulty(q){const v=String(q.difficulty||q.level||'medium').toLowerCase();if(v.includes('easy')||v==='1')return'easy';if(v.includes('hard')||v==='3')return'hard';return'medium';}
 function inScope(subject){const scope=$('ijg-scope').value,s=String(subject||'').toLowerCase();if(scope==='all')return true;if(scope==='science')return ['biology','chemistry','physics'].includes(s);return s===scope;}
 async function loadPool(){
- if(!window.db||!window.signedInUser)throw new Error('Sign in to Ijmatics before generating a practice test.');
+ if(typeof db==='undefined'||typeof signedInUser==='undefined'||!signedInUser)throw new Error('Sign in to Ijmatics before generating a practice test.');
  say('Loading published question bank…');
  const snap=await db.collection('tests').where('published','==',true).get();
  const docs=snap.docs.map(d=>({id:d.id,...d.data()})).filter(t=>inScope(t.subject));
@@ -69,7 +69,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  renderQuotas();
  $('ijg-count').addEventListener('change',renderQuotas);
  $('ijg-quotas').addEventListener('input',summary);
- ['ijg-duration','ijg-easy','ijg-medium','ijg-hard','ijg-scope'].forEach(id=>$(id).addEventListener('input',summary));
+ ['ijg-duration','ijg-easy','ijg-medium','ijg-hard'].forEach(id=>$(id).addEventListener('input',summary));\n $('ijg-scope').addEventListener('change',renderQuotas);
  document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{presets[b.dataset.preset].forEach((v,i)=>$('ijg-'+['easy','medium','hard'][i]).value=v);summary();}));
  $('ijg-generate').addEventListener('click',generate);
 });
