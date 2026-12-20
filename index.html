@@ -132,6 +132,17 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
 .s1-rev{word-break:break-word}
 </style>
 <style>.omr-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.omr-preview-grid img{width:100%;max-height:260px;object-fit:contain;border:1px solid var(--border);border-radius:8px;background:#f6f8f8}.omr-actions{display:flex;gap:10px;flex-wrap:wrap}.omr-answer-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:7px}.omr-answer{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px;border:1px solid var(--border);border-radius:7px;font-size:12px}.omr-answer select{max-width:72px;padding:5px;border:1px solid var(--border);border-radius:5px;background:var(--white)}.omr-answer.uncertain{border-color:#d99b32;background:#fff8e9}@media(max-width:600px){.omr-preview-grid{grid-template-columns:1fr}.omr-actions .btn{flex:1}}</style>
+<style>
+#page-generate .ijg-presets{display:flex;flex-wrap:wrap;gap:8px}
+#page-generate .ijg-difficulty{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+#page-generate .ijg-difficulty label{font-size:12px;font-weight:700}
+#page-generate .ijg-difficulty input{display:block;width:100%;margin-top:6px}
+#page-generate .ijg-toggle{display:block;padding:12px 0;border-bottom:1px solid var(--border);font-weight:600}
+#page-generate .ijg-toggle small{display:block;color:var(--muted);font-weight:400;margin:5px 0 0 24px}
+#page-generate .ijg-quota{display:grid;grid-template-columns:1fr 70px;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+#page-generate .ijg-quota input{width:70px}
+@media(max-width:520px){#page-generate .ijg-difficulty{grid-template-columns:1fr}#page-generate .ijg-presets .btn{width:100%}}
+</style>
 </head>
 <body>
 <div id="login-page">
@@ -166,6 +177,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
     <li data-page="guidance" onclick="showPage('guidance')"><i class="fa-solid fa-book-open"></i> Guidance Section</li>
     <li data-page="tests" onclick="showPage('tests')"><i class="fa-solid fa-clipboard-list"></i> Evaluation Corner</li>
     <li data-page="omr" onclick="showPage('omr')"><i class="fa-solid fa-qrcode"></i> OMR Scanner</li>
+    <li data-page="generate" onclick="showPage('generate')"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate Practice Test</li>
     <li data-page="live" onclick="showPage('live')"><i class="fa-solid fa-play-circle"></i> Live Classes</li>
     <li data-page="past-papers" onclick="showPage('past-papers')"><i class="fa-solid fa-file-lines"></i> Past Paper Marathons</li>
     <li data-page="performance" onclick="showPage('performance')"><i class="fa-solid fa-chart-line"></i> My Performance</li>
@@ -336,6 +348,17 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
   <div class="card"><h3 style="font-size:15px;margin-bottom:12px">Published notices</h3><div id="admin-notices-list" class="empty">Loading notices…</div></div>
   <div class="card"><h3 style="font-size:15px;margin-bottom:12px">Saved resources</h3><div id="admin-materials-list" class="empty">Loading resources…</div></div>
 </section>
+<section id="page-generate" class="content page">
+<h1 class="title">Practice Test Generator</h1>
+<p class="subtitle">Build a timed mixed-subject practice paper from published Ijmatics MCQs.</p>
+<div class="card"><h3 style="font-size:16px;margin-bottom:12px">1. Test size &amp; duration</h3>
+<div class="form-group"><label>Number of questions</label><select id="ijg-count" class="field"><option value="180">180 questions · PMDC full mock</option><option value="100">100 questions · Standard</option><option value="50">50 questions · Focused practice</option><option value="25">25 questions · Quick test</option></select></div>
+<div class="form-group"><label>Duration (minutes)</label><input id="ijg-duration" class="field" type="number" min="10" max="240" value="180"></div></div>
+<div class="card"><h3 style="font-size:16px;margin-bottom:6px">2. Subject quotas</h3><p class="subtitle" style="margin-top:0">PMDC-style default distribution for 180 questions. Adjustments are scaled to your selected test size.</p><div id="ijg-quotas"></div></div>
+<div class="card"><h3 style="font-size:16px;margin-bottom:6px">3. Difficulty balance</h3><p class="subtitle" style="margin-top:0">Choose a preset or customize the mix.</p><div class="ijg-presets"><button type="button" class="btn btn-secondary" data-preset="pmdc">PMDC Standard · 15 / 70 / 15</button><button type="button" class="btn btn-secondary" data-preset="balanced">Balanced · 40 / 40 / 20</button><button type="button" class="btn btn-secondary" data-preset="beginner">Beginner · 60 / 30 / 10</button><button type="button" class="btn btn-secondary" data-preset="challenger">Challenger · 20 / 40 / 40</button></div><div class="ijg-difficulty"><label>Easy <input id="ijg-easy" type="number" min="0" max="100" value="15"></label><label>Medium <input id="ijg-medium" type="number" min="0" max="100" value="70"></label><label>Hard <input id="ijg-hard" type="number" min="0" max="100" value="15"></label></div><p id="ijg-difficulty-total" class="subtitle">Total: 100%</p></div>
+<div class="card"><h3 style="font-size:16px;margin-bottom:8px">4. Smart Focus (Adaptive History)</h3><label class="ijg-toggle"><input id="ijg-skip" type="checkbox" checked> Skip questions already answered correctly <small>Avoid repeat practice where available history identifies mastered tests.</small></label><label class="ijg-toggle"><input id="ijg-missed" type="checkbox" checked> Prioritize previously missed questions <small>Give more weight to tests with earlier low scores.</small></label><label class="ijg-toggle"><input id="ijg-weak" type="checkbox"> Target my weak topics <small>Prioritize chapters with lower recorded test accuracy.</small></label></div>
+<div class="card"><h3 style="font-size:16px;margin-bottom:8px">5. Question source &amp; scope</h3><p class="subtitle" style="margin-top:0">Only published tests are used. The generator reports if the available pool cannot meet your requested quotas.</p><div class="form-group"><label>Subject scope</label><select id="ijg-scope" class="field"><option value="all">All subjects</option><option value="science">Biology, Chemistry &amp; Physics</option><option value="biology">Biology only</option><option value="chemistry">Chemistry only</option><option value="physics">Physics only</option></select></div><div class="form-group"><label>Question pool</label><select id="ijg-source" class="field"><option value="published">Published Ijmatics MCQs</option><option value="all">All available published questions (including previously attempted tests)</option></select></div></div>
+<div class="card"><h3 style="font-size:16px;margin-bottom:8px">Test Summary</h3><div id="ijg-summary">Select your settings, then generate a practice paper.</div><p id="ijg-status" class="subtitle" role="status"></p><button id="ijg-generate" class="btn" type="button">Generate Practice Test →</button></div></section>
 <section id="page-profile" class="content page">
   <h1 class="title">Update Profile</h1><div class="card"><div class="avatar-place"><i class="fa-regular fa-image"></i></div><div class="form-group"><label>Full name</label><input id="profile-name" class="field" value="Student"></div><div class="form-group"><label>Email or phone</label><input id="profile-contact" class="field" placeholder="Your contact details"></div><button class="btn" onclick="saveProfile()">Save profile</button></div>
   <h2 style="font-size:18px;margin:22px 0 13px">Update Password</h2><div class="card"><div class="form-group"><label>Old password</label><input type="password" class="field" id="old-pass"></div><div class="form-group"><label>New password</label><input type="password" class="field" id="new-pass"></div><div class="form-group"><label>Confirm new password</label><input type="password" class="field" id="confirm-pass"></div><button class="btn" onclick="changePassword()">Update password</button></div>
@@ -1591,5 +1614,6 @@ if ("serviceWorker" in navigator) {
   <script src="/ai-assistant.js?v=1"></script>
   <script src="/mdcat-ai-tutor.js?v=1"></script>
 <script src="/omr-diagnostics.js?v=1"></script>
+<script src="/practice-test-generator.js?v=1"></script>
 </body>
 </html>
