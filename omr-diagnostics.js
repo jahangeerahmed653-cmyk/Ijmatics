@@ -17,7 +17,7 @@
     canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;ctx.drawImage(img,0,0);
     const w=canvas.width,h=canvas.height,cols=count===180?3:2,rows=Math.ceil(count/cols),results=[];
     if(w<900||h<900)throw new Error('Image resolution is too low. Use a clear photo at least 1600 px wide.');
-    const left=w*.057, right=w*.943, top=h*.17, bottom=h*.89, colW=(right-left)/cols, rowH=(bottom-top)/rows;
+    const left=w*.057, right=w*.943, top=h*.15, bottom=h*(count===180?.88:.86), colW=(right-left)/cols, rowH=(bottom-top)/rows;
     for(let q=0;q<count;q++){const col=Math.floor(q/rows),row=q%rows,answers=[];
       for(let a=0;a<4;a++){const first=count===180?.205:.14, step=count===180?.103:.071;const cx=left+col*colW+colW*(first+a*step),cy=top+row*rowH+rowH*.5;let dark=0,total=0;
         for(let yy=-5;yy<=5;yy++)for(let xx=-5;xx<=5;xx++){const p=ctx.getImageData(Math.max(0,Math.round(cx+xx)),Math.max(0,Math.round(cy+yy)),1,1).data;const lum=(p[0]+p[1]+p[2])/3;if(lum<105)dark++;total++;}
@@ -31,7 +31,8 @@
   document.addEventListener('DOMContentLoaded',()=>{if(!$('omr-scan'))return;['omr-page1','omr-page2'].forEach(id=>$(id).addEventListener('change',preview));
     $('omr-print-template').onclick=()=>makeSheet(Number($('omr-layout').value));
     $('omr-scan').onclick=async()=>{const count=Number($('omr-layout').value),f1=$('omr-page1').files[0],f2=$('omr-page2').files[0];if(!f1){status('Upload or take a photo of page 1 first.');return;}if(f1.size>10*1024*1024||(f2&&f2.size>10*1024*1024)){status('Each photo must be 10 MB or smaller.');return;}try{status('Reading bubbles…');$('omr-scan').disabled=true;detected=await scanImage(f1,count,0);render();status('Scan complete. Review every answer before using the result.');}catch(e){status(e.message+' You can still enter answers manually in the review grid.');}finally{$('omr-scan').disabled=false;}};
-    $('omr-export').onclick=()=>{const lines=['Question,Answer',...detected.map(r=>r.number+','+r.value)];const blob=new Blob([lines.join('\n')],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ijmatics-omr-answers.csv';a.click();URL.revokeObjectURL(url);};
+    $('omr-grade').onclick=()=>{const key=($('omr-key').value||'').toUpperCase().replace(/[^ABCD]/g,'').split('');if(key.length!==detected.length){$('omr-diagnostic').textContent='Enter exactly '+detected.length+' answers in the answer key (A–D).';$('omr-diagnostic').classList.remove('hidden');return;}let correct=0,wrong=0,blank=0;detected.forEach((r,i)=>{if(!r.value)blank++;else if(r.value===key[i])correct++;else wrong++;});$('omr-diagnostic').textContent='Score: '+correct+'/'+detected.length+' ('+(100*correct/detected.length).toFixed(1)+'%). Correct: '+correct+' · Incorrect: '+wrong+' · Blank/unclear: '+blank+'.';$('omr-diagnostic').classList.remove('hidden');};
+    $('omr-export').onclick=()=>{const key=($('omr-key').value||'').toUpperCase().replace(/[^ABCD]/g,'').split('');const lines=['Question,Detected,Correct,Status',...detected.map(r=>{const k=key[r.number-1]||'';return [r.number,r.value,k,k?(r.value===k?'Correct':'Incorrect'):'Not graded'].join(',')})];const blob=new Blob([lines.join('\n')],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ijmatics-omr-answers.csv';a.click();URL.revokeObjectURL(url);};
     $('omr-clear').onclick=()=>{detected=[];$('omr-review').classList.add('hidden');status('Scan cleared.');};
   });
 })();
