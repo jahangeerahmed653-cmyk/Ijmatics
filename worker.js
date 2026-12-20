@@ -775,6 +775,7 @@ function practiceShuffle(items){
  const a=items.slice();for(let i=a.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a;
 }
 async function createPracticeSession(uid,body,env){
+ const access=await ensureStudentAccess(uid,env);if(!access.allowed){const e=new Error("Your account is temporarily restricted for missing the daily study streak.");e.status=403;e.banUntil=access.banUntil;throw e}
  const count=Number(body.count),duration=Math.max(10,Math.min(240,Number(body.duration)||60));
  const quotas=Array.isArray(body.quotas)?body.quotas:[],difficulty=body.difficulty||{};
  const diff=["easy","medium","hard"].map(k=>Number(difficulty[k]||0));
@@ -822,7 +823,7 @@ async function createPracticeSession(uid,body,env){
  }
  const selected=practiceShuffle(chosen),sessionId=crypto.randomUUID(),answers=selected.map(q=>q.answer),explanations=selected.map(q=>q.explanation),sources=selected.map(q=>({testId:q.testId,index:q.index,subject:q.subject,chapter:q.chapter}));
  const questions=selected.map(q=>({question:q.question,options:q.options,subject:q.subject,chapter:q.chapter,difficulty:q.difficulty}));
- const now=new Date(),expiresAt=new Date(now.getTime()+2*60*60*1000);
+ const now=new Date(),expiresAt=new Date(now.getTime()+(duration+60)*60*1000);
  await putDoc("practiceSessions/"+sessionId,{uid,answers,explanations,sources,questions,createdAt:now,expiresAt,used:false},env);
  return {sessionId,duration,questions,sources,title:"Ijmatics Adaptive Practice Test",subject:"Mixed Subjects",chapter:"Generated practice"};
 }
