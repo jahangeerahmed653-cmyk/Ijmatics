@@ -87,15 +87,17 @@ async function generate(){
  if(dp.reduce((a,b)=>a+b,0)!==100){say('Difficulty percentages must total 100%.');return;}
  const button=$('ijg-generate');button.disabled=true;
  try{
-  await loadPool();
-  const questions=[];
-  for(const q of quotas){const candidates=pool.filter(x=>String(x.subject).toLowerCase()===q.name.toLowerCase());const selected=weightedPick(candidates,q.count);if(selected.length<q.count)throw new Error(q.name+' has only '+selected.length+' eligible scored MCQs; '+q.count+' requested. Publish more questions or lower this quota.');questions.push(...selected);}
-  if(questions.length!==count)throw new Error('The question bank could not meet the selected subject quotas.');
-  const test={id:'generated-'+Date.now(),subject:'Mixed Subjects',chapter:'All selected chapters',title:'Ijmatics Adaptive Practice Test',instructions:'Generated from published Ijmatics question banks. This practice attempt is not added to official chapter-test records.',duration,questions:questions.map(q=>({question:q.question,options:q.options,chapter:q.chapter,reference:q.reference})),};
-  const key={answers:questions.map(q=>q.answer),explanations:questions.map(q=>q.explanation)};
+  if(!signedInUser)throw new Error('Sign in to Ijmatics before generating a practice test.');
+  say('Building your practice test securely…');
+  const idToken=await signedInUser.getIdToken(),response=await fetch('https://ijmatics-email-scheduler.jahangeerahmedu.workers.dev/api/student',{
+   method:'POST',headers:{'Authorization':'Bearer '+idToken,'Content-Type':'application/json'},
+   body:JSON.stringify({action:'createPractice',count,duration,quotas,difficulty:{easy:dp[0],medium:dp[1],hard:dp[2]},scope:$('ijg-scope').value,skipPreviouslyCorrect:$('ijg-skip').checked,prioritiseMissed:$('ijg-missed').checked,prioritiseWeak:$('ijg-weak').checked})
+  });
+  const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||'Could not generate practice test.');
+  const p=payload.practice,test={id:'generated-'+p.sessionId,subject:p.subject,chapter:p.chapter,title:p.title,instructions:'Generated from published Ijmatics question banks. Your answers are checked securely by the server.',duration:p.duration,questions:p.questions};
+  say('Generated '+p.questions.length+' questions. Opening your practice test…');
   if(typeof window.s1Open!=='function')throw new Error('The existing test runner is not available on this page.');
-  say('Generated '+count+' questions. Opening your practice test…');
-  window.s1Open({mode:'generated',test,index:0,previewKey:key,sourceQuestions:questions.map(q=>({testId:q.id,index:q.index,subject:q.subject,chapter:q.chapter}))});
+  window.s1Open({mode:'generated',test,index:0,previewKey:{answers:[],explanations:[]},sourceQuestions:p.sources,sessionId:p.sessionId});
  }catch(e){console.error(e);say(e.message||'Could not generate practice test.');}
  finally{button.disabled=false;}
 }
