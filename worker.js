@@ -764,12 +764,28 @@ async function recordVerifiedAttempt(uid,testId,selected,autoSubmitted,env){
  await patchDoc("users/"+uid,{role:p.role||"student",status:"active",lastCompletedDate:today,streakCount:streak,streakUpdatedAt:now,updatedAt:now},env,profileDoc?.updateTime||null);
  return {attemptId,score,total:qs.length,pct:record.pct,streak,createdAt:now.toISOString()};
 }
+async function recordChallengeAttempt(uid,challengeId,selected,env){
+ if(!/^[A-Za-z0-9_-]{1,150}$/.test(challengeId))throw new Error("Invalid challenge identifier.");
+ const [challenge,key]=await Promise.all([getDoc("challenges/"+challengeId,env),getDoc("challengeKeys/"+challengeId,env)]);
+ if(!challenge||challenge.data.published!==true||!key||!Array.isArray(key.data.answers))throw new Error("Published challenge or answer key unavailable.");
+ const qs=challenge.data.questions||[],answers=key.data.answers;
+ if(!qs.length||qs.length>10||qs.length!==answers.length||selected.length!==qs.length)throw new Error("Submitted answers do not match this challenge.");
+ let score=0;for(let i=0;i<qs.length;i++){const v=selected[i];if(!Number.isInteger(v)||v< -1||v>=(qs[i].options||[]).length)throw new Error("Invalid answer choice.");if(v>=0&&v===Number(answers[i]))score++}
+ const access=await ensureStudentAccess(uid,env);if(!access.allowed){const e=new Error("Your account is temporarily restricted for missing the daily study streak.");e.status=403;e.banUntil=access.banUntil;throw e}
+ const now=new Date(),today=karachiDate(now),profileDoc=await getDoc("users/"+uid,env),p=profileDoc?.data||{},last=String(p.lastCompletedDate||"");
+ let streak=1;if(last===today)streak=Math.max(1,Number(p.streakCount||0));else if(last===shiftDate(today,-1))streak=Number(p.streakCount||0)+1;
+ const record={challengeId,selected,total:qs.length,score,date:String(challenge.data.date||today),createdAt:now,verifiedByServer:true};
+ await putDoc("users/"+uid+"/challengeResults/"+challengeId,record,env);
+ await patchDoc("users/"+uid,{role:p.role||"student",status:"active",lastCompletedDate:today,streakCount:streak,streakUpdatedAt:now,updatedAt:now},env,profileDoc?.updateTime||null);
+ return {score,total:qs.length,streak};
+}
 async function studentApi(request,env){
  let claims,body;try{claims=await verifyStudent(request,env)}catch(e){return json({error:e.message},401)}
  try{body=await request.json()}catch{return json({error:"Invalid JSON."},400)}
  try{
   if(body.action==="status"){const s=await ensureStudentAccess(claims.sub,env);return json({ok:true,allowed:s.allowed,status:s.profile.status||"active",banUntil:s.banUntil||null})}
   if(body.action==="submitTest"){if(!Array.isArray(body.selected))return json({error:"Submitted answers are missing."},400);return json({ok:true,result:await recordVerifiedAttempt(claims.sub,String(body.testId||""),body.selected,!!body.autoSubmitted,env)})}
+  if(body.action==="submitChallenge"){if(!Array.isArray(body.selected))return json({error:"Submitted answers are missing."},400);return json({ok:true,result:await recordChallengeAttempt(claims.sub,String(body.challengeId||""),body.selected,env)})}
   if(body.action==="createShare"){
    const email=String(claims.email||"").toLowerCase();if(!claims.email_verified||email!==String(env.IJMATICS_ADMIN_EMAIL||ADMIN_DEFAULT).toLowerCase())return json({error:"Administrator access required."},403);
    const test=await getDoc("tests/"+String(body.testId||""),env);if(!test||test.data.published!==true||test.data.secured!==true)return json({error:"Only a published secured test can be shared."},400);
