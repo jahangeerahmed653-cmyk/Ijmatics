@@ -474,9 +474,9 @@ let adminQuestionCount=0;
 function addAdminQuestion(existing){
  const host=document.getElementById('admin-test-questions'),i=adminQuestionCount++,x=existing||{},r=x.reference||{};
  const box=document.createElement('div');box.className='card';box.style.margin='10px 0';
- box.innerHTML='<h4 style="font-size:13px">Question '+(i+1)+'</h4><div class="form-group"><label>Question</label><textarea class="field" rows="2" data-q="text" placeholder="Type MCQ question"></textarea></div>'+[0,1,2,3].map(n=>'<div class="form-group"><label>Option '+String.fromCharCode(65+n)+'</label><input class="field" data-opt="'+n+'" placeholder="Option '+String.fromCharCode(65+n)+'"></div>').join('')+'<div class="form-group"><label>Correct option</label><select class="field" data-q="answer"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></div><div class="form-group"><label>Difficulty</label><select class="field" data-q="difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div><div class="form-group"><label>Explanation (optional)</label><textarea class="field" rows="2" data-q="explanation" placeholder="Explain the answer"></textarea></div><details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">Textbook reference (optional)</summary><div class="form-group"><label>Textbook title</label><input class="field" data-ref="title" placeholder="e.g. Biology XII"></div><div class="form-group"><label>Board</label><input class="field" data-ref="board" placeholder="e.g. STBB"></div><div class="form-group"><label>Edition / year</label><input class="field" data-ref="edition" placeholder="Only if known"></div><div class="form-group"><label>Textbook chapter</label><input class="field" data-ref="chapter" placeholder="Chapter name or number"></div><div class="form-group"><label>Topic</label><input class="field" data-ref="topic" placeholder="Topic"></div><div class="form-group"><label>Printed page number</label><input class="field" data-ref="page" placeholder="Printed page, not PDF viewer page"></div><div class="form-group"><label>Full relevant textbook paragraph</label><textarea class="field" rows="4" data-ref="paragraph" placeholder="Paste the exact paragraph from the textbook"></textarea></div><div class="form-group"><label>Verification status</label><select class="field" data-ref="status"><option value="needs_review">Needs review</option><option value="verified">Verified by admin</option><option value="unverified">Not verified</option></select></div></details>';
+ box.innerHTML='<h4 style="font-size:13px">Question '+(i+1)+'</h4><div class="form-group"><label>Question</label><textarea class="field" rows="2" data-q="text" placeholder="Type MCQ question"></textarea></div>'+[0,1,2,3].map(n=>'<div class="form-group"><label>Option '+String.fromCharCode(65+n)+'</label><input class="field" data-opt="'+n+'" placeholder="Option '+String.fromCharCode(65+n)+'"></div>').join('')+'<div class="form-group"><label>Correct option</label><select class="field" data-q="answer"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></div><div class="form-group"><label>Difficulty</label><select class="field" data-q="difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div><div class="form-group"><label>MCQ Topic (optional)</label><input class="field" data-q="topic" placeholder="e.g. Nervous Coordination"></div><div class="form-group"><label>Explanation (optional)</label><textarea class="field" rows="2" data-q="explanation" placeholder="Explain the answer"></textarea></div><details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">Textbook reference (optional)</summary><div class="form-group"><label>Textbook title</label><input class="field" data-ref="title" placeholder="e.g. Biology XII"></div><div class="form-group"><label>Board</label><input class="field" data-ref="board" placeholder="e.g. STBB"></div><div class="form-group"><label>Edition / year</label><input class="field" data-ref="edition" placeholder="Only if known"></div><div class="form-group"><label>Textbook chapter</label><input class="field" data-ref="chapter" placeholder="Chapter name or number"></div><div class="form-group"><label>Topic</label><input class="field" data-ref="topic" placeholder="Topic"></div><div class="form-group"><label>Printed page number</label><input class="field" data-ref="page" placeholder="Printed page, not PDF viewer page"></div><div class="form-group"><label>Full relevant textbook paragraph</label><textarea class="field" rows="4" data-ref="paragraph" placeholder="Paste the exact paragraph from the textbook"></textarea></div><div class="form-group"><label>Verification status</label><select class="field" data-ref="status"><option value="needs_review">Needs review</option><option value="verified">Verified by admin</option><option value="unverified">Not verified</option></select></div></details>';
  box.querySelector('[data-q="text"]').value=x.question||'';[0,1,2,3].forEach(n=>box.querySelector('[data-opt="'+n+'"]').value=(x.options||[])[n]||'');
- box.querySelector('[data-q="answer"]').value=String(x.answer??0);box.querySelector('[data-q="explanation"]').value=x.explanation||'';box.querySelector('[data-q="difficulty"]').value=x.difficulty||'medium';
+ box.querySelector('[data-q="answer"]').value=String(x.answer??0);box.querySelector('[data-q="explanation"]').value=x.explanation||'';box.querySelector('[data-q="difficulty"]').value=x.difficulty||'medium';box.querySelector('[data-q="topic"]').value=x.topic||'';
  for(const [k,v] of Object.entries({title:r.textbookTitle,board:r.board,edition:r.edition,chapter:r.chapter,topic:r.topic,page:r.printedPage,paragraph:r.fullParagraph,status:r.verificationStatus||'needs_review'})){const el=box.querySelector('[data-ref="'+k+'"]');if(el)el.value=v||''}
  host.appendChild(box)
 }
@@ -788,7 +788,7 @@ function s1Collect(publish){
   const val=(key)=>b.querySelector('[data-ref="'+key+'"]')?.value?.trim()||'';
   const reference={textbookTitle:val('title'),board:val('board'),edition:val('edition'),chapter:val('chapter'),topic:val('topic'),printedPage:val('page'),fullParagraph:val('paragraph'),verificationStatus:val('status')||'needs_review'};
   if(reference.verificationStatus==='verified'&&(!reference.textbookTitle||!reference.board||!reference.printedPage||!reference.fullParagraph)){toast('A reference marked verified must include textbook title, board, printed page, and the exact paragraph.');return null}
-  questions.push({question,options,difficulty:b.querySelector('[data-q="difficulty"]').value||'medium'});references.push(reference);answers.push(Number(b.querySelector('[data-q="answer"]').value));explanations.push(b.querySelector('[data-q="explanation"]').value.trim());
+  questions.push({question,options,difficulty:b.querySelector('[data-q="difficulty"]').value||'medium',topic:b.querySelector('[data-q="topic"]')?.value?.trim()||''});references.push(reference);answers.push(Number(b.querySelector('[data-q="answer"]').value));explanations.push(b.querySelector('[data-q="explanation"]').value.trim());
  }
  return {subject,chapter,title,duration,instructions,release,questions,answers,explanations,references};
 }
@@ -842,7 +842,7 @@ async function s1EditTest(id){
   document.getElementById('admin-test-subject').value=t.subject;populateChapterSelect('admin-test-subject','admin-test-chapter');document.getElementById('admin-test-chapter').value=t.chapter;
   document.getElementById('admin-test-title').value=t.title||'';document.getElementById('admin-test-instructions').value=t.instructions||'';document.getElementById('admin-test-duration').value=t.duration||20;document.getElementById('admin-test-release').value=t.release||'immediate';
   document.getElementById('admin-test-questions').innerHTML='';adminQuestionCount=0;
-  (t.questions||[]).forEach((q,i)=>addAdminQuestion({question:q.question,options:q.options,answer:q.answer!==undefined?q.answer:(k.answers||[])[i],explanation:q.explanation!==undefined?q.explanation:(k.explanations||[])[i],reference:(rd.exists&&(rd.data().references||[])[i])||q.reference||{}}));
+  (t.questions||[]).forEach((q,i)=>addAdminQuestion({question:q.question,options:q.options,answer:q.answer!==undefined?q.answer:(k.answers||[])[i],explanation:q.explanation!==undefined?q.explanation:(k.explanations||[])[i],difficulty:q.difficulty||'medium',topic:q.topic||'',reference:(rd.exists&&(rd.data().references||[])[i])||q.reference||{}}));
   if(!(t.questions||[]).length)addAdminQuestion();
   const l=document.getElementById('s1-edit-label');if(l)l.textContent='Editing: '+(t.title||'')+' — Publish saves changes; Save draft unpublishes it.';
   document.getElementById('admin-test-title').scrollIntoView({behavior:'smooth',block:'center'});
@@ -1550,45 +1550,83 @@ showPage=function(name){s2ShowPageOrig3(name);if(name==='live'&&signedInUser)s2L
    Touches no Firestore/Firebase code; saving/publishing still uses the existing buttons. */
 (function(){
 /*PARSER-START*/
-function ijmParse(text){
- const clean=s=>String(s).replace(/\*\*|__|`/g,'').replace(/\s+/g,' ').trim();
- const reQ=/^(?:q(?:uestion)?\.?\s*)?(\d+)\s*[.):\-]\s*(.*)$/i, reQ2=/^q(?:uestion)?\s*[:.]\s*(.*)$/i;
- const reOpt=/^\(?([A-Da-d])[\).:\-]\s*(.*)$/;
- const reAns=/^(?:correct\s*)?(?:answer|ans|key|correct(?:\s*(?:option|answer))?)\s*(?:is)?\s*[:\-=)]\s*\(?([A-Da-d])\b\)?/i;
- const reExp=/^(?:explanation|exp|solution|reason|rationale)\s*[:\-]\s*(.*)$/i;
- const out=[]; let cur=null, blank=false;
- const fresh=()=>({q:[],opts:[null,null,null,null],ans:-1,exp:[],mode:'q'});
- const has=c=>c&&(c.q.length||c.opts.some(o=>o!==null)||c.ans>=0||c.exp.length);
- const push=()=>{if(has(cur))out.push(cur);cur=null};
- const started=c=>c.opts.some(o=>o!==null)||c.ans>=0||c.exp.length;
- text.replace(/\r/g,'').split('\n').forEach(raw=>{
-  const line=clean(raw);
-  if(!line){blank=true;return}
-  if(!cur)cur=fresh();
-  let m;
-  if((m=line.match(reAns))){cur.ans='ABCD'.indexOf(m[1].toUpperCase());cur.mode='ans';blank=false;return}
-  if((m=line.match(reExp))){cur.exp.push(m[1]);cur.mode='exp';blank=false;return}
-  if((m=line.match(reOpt))){
-   const idx='ABCD'.indexOf(m[1].toUpperCase());
-   const next=cur.opts.findIndex(o=>o===null);
-   if(idx===next||(idx===0&&next===-1&&false)){cur.opts[idx]=m[2];cur.mode='opt';blank=false;return}
-   if(idx===0&&started(cur)&&cur.opts.every(o=>o!==null)){push();cur=fresh();cur.q.push(line);blank=false;return}
+function ijmParse(input){
+ const src=String(input||'').replace(/\r/g,'').replace(/[\u200B-\u200D\uFEFF]/g,'');
+ const norm=s=>String(s||'').replace(/\*\*|__|`/g,'').replace(/^[•▪◦]\s*/,'').trim();
+ const optRe=/^\s*(?:\(?\s*([A-D])\s*[\).:]|\[\s*([A-D])\s*\]|Option\s*([A-D])\s*[:.)-])\s*(.*)$/i;
+ const qRe=/^\s*(?:(?:Q(?:uestion)?\s*)?\d{1,4}\s*[.)\-:]\s*|Q(?:uestion)?\s*[:.)\-]\s*)(.*)$/i;
+ const metaRe=/^(difficulty|level|topic|subtopic|subject|chapter)\s*[:=\-]\s*(.*)$/i;
+ const ansRe=/^(?:(?:correct\s*)?(?:answer|ans|key|correct\s*option|right\s*answer))\s*(?:is\s*)?[:=\-]\s*(.*)$/i;
+ const expRe=/^(?:explanation|exp|solution|reason|rationale)\s*[:=\-]\s*(.*)$/i;
+ const fresh=()=>({question:[],options:['','','',''],answer:-1,explanation:[],difficulty:'medium',topic:'',mode:'question',seenOptions:0});
+ const records=[]; let c=fresh();
+ const has=()=>c.question.join(' ').trim()||c.seenOptions||c.answer>=0||c.explanation.length||c.topic;
+ const push=()=>{if(has())records.push(c);c=fresh()};
+ const cleanAnswer=v=>{
+  const x=norm(v).replace(/^(?:option|choice)\s+/i,'').replace(/[).\s]+$/,'');
+  let m=x.match(/^([A-D])\b/i); if(m)return 'ABCD'.indexOf(m[1].toUpperCase());
+  m=x.match(/^([1-4])$/); if(m)return Number(m[1])-1;
+  return -1;
+ };
+ const lines=src.split('\n');
+ for(let raw of lines){
+  let line=norm(raw); if(!line)continue;
+  // Handle a question and its four options written on one line.
+  const firstOpt=line.search(/(?:^|\s)(?:\(?[A-D][).:]|\[[A-D]\]|Option\s*[A-D]\s*[:.)-])\s*/i);
+  if(firstOpt>0 && !/^(?:answer|ans|key|difficulty|topic|explanation)\b/i.test(line)){
+   const before=line.slice(0,firstOpt).trim();
+   if(before && !c.seenOptions)c.question.push(before);
+   line=line.slice(firstOpt).trim();
   }
-  const qm=line.match(reQ)||line.match(reQ2);
-  if(qm&&(started(cur)||!cur.q.length)){
-   if(started(cur)){push();cur=fresh()}
-   cur.q.push(qm[qm.length-1]);cur.mode='q';blank=false;return;
+  let m=line.match(metaRe);
+  if(m){
+   const key=m[1].toLowerCase(), val=norm(m[2]);
+   if(key==='difficulty'||key==='level'){
+    const v=val.toLowerCase();
+    c.difficulty=/\b(easy|basic|low)\b/.test(v)?'easy':/\b(hard|difficult|advanced)\b/.test(v)?'hard':/\b(medium|moderate|intermediate)\b/.test(v)?'medium':(val||'medium').toLowerCase();
+   } else if(key==='topic'||key==='subtopic') c.topic=val;
+   else if(key==='subject'||key==='chapter') { if(!c.topic)c.topic=val; }
+   c.mode='meta'; continue;
   }
-  if(started(cur)&&(cur.mode==='ans'||(cur.mode==='exp'&&blank)||(cur.mode==='opt'&&blank&&cur.opts.every(o=>o!==null)))){
-   push();cur=fresh();cur.q.push(line);cur.mode='q';blank=false;return;
+  m=line.match(ansRe);
+  if(m){c.answer=cleanAnswer(m[1]);c.mode='answer';continue}
+  m=line.match(expRe);
+  if(m){c.explanation.push(m[1]);c.mode='explanation';continue}
+  m=line.match(optRe);
+  if(m){
+   const letter=(m[1]||m[2]||m[3]).toUpperCase(), idx='ABCD'.indexOf(letter), value=norm(m[4]);
+   if(idx===0 && c.seenOptions && c.options.every(Boolean))push();
+   if(idx>=0){
+    if(!c.options[idx]){c.options[idx]=value;c.seenOptions++}
+    else c.options[idx]+=' '+value;
+    c.mode='options';continue;
+   }
   }
-  if(cur.mode==='opt'){const i=cur.opts.map(o=>o!==null).lastIndexOf(true);cur.opts[i]+=' '+line}
-  else if(cur.mode==='exp')cur.exp.push(line);
-  else cur.q.push(line);
-  blank=false;
- });
+  m=line.match(qRe);
+  if(m && (c.seenOptions||c.answer>=0||c.explanation.length||c.question.length)){
+   // Numbered lines inside a question are treated as continuation unless the prior MCQ has begun its options.
+   if(c.seenOptions||c.answer>=0||c.explanation.length)push();
+   else if(c.question.length)c.question.push(' ');
+   c.question.push(norm(m[1]));c.mode='question';continue;
+  } else if(m && !c.question.length){c.question.push(norm(m[1]));c.mode='question';continue}
+  if(c.mode==='options' && c.seenOptions){
+   const i=c.options.map(Boolean).lastIndexOf(true); if(i>=0)c.options[i]+=' '+line;
+  } else if(c.mode==='explanation') c.explanation.push(line);
+  else if(c.mode==='answer' && c.answer<0){
+   const a=cleanAnswer(line); if(a>=0)c.answer=a; else c.mode='question';
+  } else {
+   // Support "Question:", "Q:", and unlabelled prose; avoid losing lines when formatting varies.
+   const q=line.match(/^(?:question|q)\s*[:=]\s*(.*)$/i);
+   c.question.push(q?norm(q[1]):line);c.mode='question';
+  }
+ }
  push();
- return out.map((c,i)=>({n:i+1,question:c.q.join(' ').trim(),options:c.opts.map(o=>o||''),answer:c.ans,explanation:c.exp.join(' ').trim()}));
+ return records.map((r,i)=>({
+  n:i+1,question:r.question.join(' ').replace(/\s+/g,' ').trim(),
+  options:r.options.map(x=>x.trim()),answer:r.answer,
+  explanation:r.explanation.join(' ').replace(/\s+/g,' ').trim(),
+  difficulty:r.difficulty||'medium',topic:r.topic||''
+ }));
 }
 /*PARSER-END*/
 function ijmEmptyCard(b){
@@ -1611,7 +1649,7 @@ function ijmRun(){
  if(!good.length){say('No complete questions found. '+bad.join('; '),true);return}
  const host=document.getElementById('admin-test-questions');
  [...host.querySelectorAll(':scope>.card')].forEach(b=>{if(ijmEmptyCard(b))b.remove()});
- good.forEach(it=>addAdminQuestion({question:it.question,options:it.options,answer:it.answer,explanation:it.explanation}));
+ good.forEach(it=>addAdminQuestion({question:it.question,options:it.options,answer:it.answer,explanation:it.explanation,difficulty:it.difficulty,topic:it.topic}));
  if(bad.length){say('Imported '+good.length+' question(s). Skipped '+bad.length+': '+bad.join('; ')+'. Fix them in the box and import again (already-imported ones are not removed from the box).',true)}
  else{say('Imported '+good.length+' question(s). Review the cards below, then Preview, Save draft or Publish.');ta.value=''}
 }
@@ -1620,7 +1658,7 @@ function ijmInit(){
  if(!target||document.getElementById('ijm-panel'))return;
  const p=document.createElement('details');p.id='ijm-panel';p.style.cssText='margin:10px 0';
  p.innerHTML='<summary style="cursor:pointer;font-weight:600;font-size:13px">Bulk paste MCQs</summary>'
-  +'<div class="form-group" style="margin-top:8px"><small style="display:block;margin-bottom:6px;color:var(--muted)">Paste questions in this format (questions are added to the cards below; existing filled cards are kept):<br>1. Question text<br>A. Option &nbsp; B. Option &nbsp; C. Option &nbsp; D. Option<br>Answer: B<br>Explanation: Optional text</small>'
+  +'<div class="form-group" style="margin-top:8px"><small style="display:block;margin-bottom:6px;color:var(--muted)">Paste MCQs in common formats: numbered or labelled questions, A–D options on separate lines or inline, Answer/Correct Answer, Difficulty/Level, Topic/Subtopic, and Explanation. Question order is kept; blank lines are optional. Every question must still contain four options and a correct answer.</small>'
   +'<textarea id="ijm-text" class="field" rows="8" placeholder="Paste MCQs here"></textarea></div>'
   +'<button type="button" class="btn btn-secondary" id="ijm-go">Import into question cards</button>'
   +'<small id="ijm-status" style="display:block;margin-top:8px"></small>';
