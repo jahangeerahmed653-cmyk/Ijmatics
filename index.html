@@ -201,7 +201,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
 <main>
 <section id="page-notice" class="content page show">
   <h1 class="title">Welcome to Ijmatics</h1><p class="subtitle">Your study space for MDCAT and intermediate preparation.</p>
-  <div class="stat-grid"><div class="stat"><strong>4</strong><span>Learning subjects</span></div><div class="stat"><strong>0</strong><span>Tests attempted</span></div><div class="stat"><strong>0%</strong><span>Average accuracy</span></div></div>
+  <div class="stat-grid"><div class="stat"><strong>4</strong><span>Learning subjects</span></div><div class="stat"><strong id="home-attempts">0</strong><span>Tests attempted</span></div><div class="stat"><strong id="home-accuracy">0%</strong><span>Average accuracy</span></div><div class="stat"><strong id="home-streak">0</strong><span>Daily streak</span></div></div><p id="home-stats-note" class="subtitle" aria-live="polite">Your progress will update after your results load.</p>
   <div class="card"><h3 style="font-size:15px;margin-bottom:8px">Notice Board</h3><div class="empty"><i class="fa-solid fa-box-open"></i><p>No announcements in the last 7 days.</p></div></div>
 </section>
 
@@ -931,6 +931,32 @@ async function s2EnsureProfile(){
 }
 const s2OrigLogin=login;
 login=async function(){await s2OrigLogin();if(signedInUser)s2AfterLogin()};
+async function s2RefreshHomeStats(){
+ const attempts=document.getElementById('home-attempts'),accuracy=document.getElementById('home-accuracy'),streak=document.getElementById('home-streak'),note=document.getElementById('home-stats-note');
+ if(!attempts||!signedInUser)return;
+ if(note)note.textContent='Updating your progress…';
+ try{
+  const uid=signedInUser.uid;
+  const [results,challenges]=await Promise.all([
+   db.collection('users').doc(uid).collection('results').get(),
+   db.collection('users').doc(uid).collection('challengeResults').get().catch(()=>({docs:[]}))
+  ]);
+  const rows=results.docs.map(d=>({id:d.id,...d.data()}));
+  const scored=rows.filter(x=>typeof x.score==='number'&&Number.isFinite(x.score)&&Number(x.total)>0);
+  const total=scored.reduce((n,x)=>n+Number(x.total),0),correct=scored.reduce((n,x)=>n=>n+Number(x.score),0);
+  attempts.textContent=String(rows.length);
+  accuracy.textContent=total?Math.round(correct/total*100)+'%':'0%';
+  const days=new Set();
+  const asDate=v=>{try{const d=v&&v.toDate?v.toDate():new Date(v);return isNaN(d)?null:d}catch(e){return null}};
+  rows.forEach(x=>{const d=asDate(x.createdAt);if(d)days.add(d.toISOString().slice(0,10))});
+  (challenges.docs||[]).forEach(doc=>{const x=doc.data(),d=asDate(x.createdAt)|| (x.date?new Date(x.date+'T12:00:00'):null);if(d&&!isNaN(d))days.add(d.toISOString().slice(0,10))});
+  let run=0;const cursor=new Date();cursor.setHours(12,0,0,0);
+  if(!days.has(cursor.toISOString().slice(0,10)))cursor.setDate(cursor.getDate()-1);
+  while(days.has(cursor.toISOString().slice(0,10))&&run<366){run++;cursor.setDate(cursor.getDate()-1)}
+  if(streak)streak.textContent=String(run);
+  if(note)note.textContent=rows.length+' test attempt(s) · '+scored.length+' scored · '+days.size+' active day(s).';
+ }catch(e){console.error('Home stats:',e);if(note)note.textContent='Progress could not load. Check your connection and Firestore permissions.'}
+}
 async function s2AfterLogin(){
  try{await s2.profP}catch(e){}
  if(s2.profile&&s2.profile.status==='suspended'){toast('Your account has been suspended. Please contact the administrator.');try{await auth.signOut()}catch(e){}signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');return}
@@ -938,6 +964,7 @@ async function s2AfterLogin(){
  if(t)t.style.display=isT?'flex':'none';if(tl)tl.style.display=isT?'block':'none';
  const pn=document.getElementById('s2-public-name');if(pn)pn.value=(s2.profile&&s2.profile.publicName)||'';
  s2LoadCurriculum();
+ s2RefreshHomeStats();
 }
 async function s2SavePublicName(){
  const v=document.getElementById('s2-public-name').value.trim();
@@ -1347,6 +1374,9 @@ async function s2ChalDel(id){if(!confirm('Delete this challenge? Student scores 
 
 /* ---------- page hooks ---------- */
 const s2ShowPageOrig=showPage;
+const s2SubmitRefreshOrig=s1Submit;
+s1Submit=async function(auto){const before=s1Runner;await s2SubmitRefreshOrig(auto);if(before&&before.phase==='run'&&before.mode!=='preview'&&before.phase==='review')s2RefreshHomeStats();};
+
 showPage=function(name){
  s2ShowPageOrig(name);
  if(!signedInUser)return;
