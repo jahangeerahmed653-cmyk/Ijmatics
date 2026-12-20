@@ -708,8 +708,9 @@ function s1RenderReview(){
 async function s1LoadResults(){
  const base=db.collection('users').doc(signedInUser.uid);
  const [attempts,latest]=await Promise.all([base.collection('attempts').orderBy('createdAt','desc').limit(500).get().catch(()=>({docs:[]})),base.collection('results').get()]);
- const rows=attempts.docs.map(d=>({id:d.id,...d.data()}));
- return rows.length?rows:latest.docs.map(d=>({id:d.id,...d.data()}));
+ const rows=attempts.docs.map(d=>({id:d.id,...d.data()})),seen=new Set(rows.map(x=>x.testId));
+ latest.docs.forEach(d=>{const x=d.data();if(!seen.has(x.testId||d.id))rows.push({id:d.id,...x})});
+ return rows.sort((a,b)=>s2Sec(b.createdAt,a.createdAt));
 }
 startPublishedTest=async function(testId,index){
  try{
@@ -1290,9 +1291,11 @@ function s2Tab(k){
 }
 async function s2AdminData(force){
  if(!force&&s2.cache&&Date.now()-s2.cache.t<60000)return s2.cache;
- const [rs,ts,ks,us]=await Promise.all([db.collectionGroup('results').get(),db.collection('tests').get(),db.collection('testKeys').get(),db.collection('users').get()]);
+ const [ars,legacy,ts,ks,us]=await Promise.all([db.collectionGroup('attempts').get().catch(()=>({docs:[]})),db.collectionGroup('results').get(),db.collection('tests').get(),db.collection('testKeys').get(),db.collection('users').get()]);
  const tests={},keys={},users={};ts.forEach(d=>tests[d.id]=d.data());ks.forEach(d=>keys[d.id]=d.data());us.forEach(d=>users[d.id]={id:d.id,...d.data()});
- const rows=rs.docs.map(d=>{const x=d.data(),uid=d.ref.parent.parent.id;let score=null;if(typeof x.score==='number')score=x.score;else if(keys[x.testId]&&x.selected)score=s1Score(x.selected,keys[x.testId].answers);return {uid,testId:x.testId,title:x.testTitle,subject:x.subject,chapter:x.chapter,total:x.total,score,pct:score==null?null:s1Pct(score,x.total),selected:x.selected,createdAt:x.createdAt}}).sort((a,b)=>s2Sec(b.createdAt,a.createdAt));
+ const attemptDocs=ars.docs,seen=new Set(attemptDocs.map(d=>d.ref.parent.parent.id+'_'+(d.data().testId||'')));
+ const allDocs=[...attemptDocs,...legacy.docs.filter(d=>!seen.has(d.ref.parent.parent.id+'_'+(d.data().testId||d.id)))];
+ const rows=allDocs.map(d=>{const x=d.data(),uid=d.ref.parent.parent.id;let score=null;if(typeof x.score==='number')score=x.score;else if(keys[x.testId]&&x.selected)score=s1Score(x.selected,keys[x.testId].answers);return {uid,testId:x.testId,title:x.testTitle,subject:x.subject,chapter:x.chapter,total:x.total,score,pct:score==null?null:s1Pct(score,x.total),selected:x.selected,createdAt:x.createdAt}}).sort((a,b)=>s2Sec(b.createdAt,a.createdAt));
  return s2.cache={t:Date.now(),tests,keys,users,rows};
 }
 const s2Who=u=>u?(u.displayName||u.email||u.id):'Unknown';
