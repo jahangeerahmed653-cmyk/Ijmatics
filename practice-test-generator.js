@@ -32,14 +32,31 @@ async function loadPool(){
  }
  pool=out;
  history={};
- try{const rs=await db.collection('users').doc(signedInUser.uid).collection('results').get();rs.docs.forEach(d=>history[d.id]=d.data());}catch(e){}
+ try{const rs=await db.collection('users').doc(signedInUser.uid).collection('results').get();rs.docs.forEach(d=>history[d.id]=d.data());}catch(e){console.warn('Practice history could not be loaded.',e);}
+ const weak={};
+ for(const q of pool){
+   const h=history[q.id];
+   if(!h||!Array.isArray(h.selected))continue;
+   const wasAnswered=Number.isInteger(Number(h.selected[q.index]))&&Number(h.selected[q.index])>=0;
+   q.wasCorrect=wasAnswered&&Number(h.selected[q.index])===Number(q.answer);
+   q.wasMissed=wasAnswered&&!q.wasCorrect;
+   const topic=q.subject+'::'+q.chapter;
+   if(!weak[topic])weak[topic]={attempted:0,correct:0};
+   if(wasAnswered){weak[topic].attempted++;if(q.wasCorrect)weak[topic].correct++;}
+ }
+ pool.forEach(q=>{const stat=weak[q.subject+'::'+q.chapter];q.topicAccuracy=stat&&stat.attempted?stat.correct/stat.attempted:null;});
  return out;
 }
-function weightedPick(items,count,kind){
+function weightedPick(items,count){
  let arr=items.slice();
- if($('ijg-skip').checked){arr=arr.filter(q=>{const h=history[q.id];return !(h&&Array.isArray(h.selected)&&Number(h.selected[q.index])===Number(q.answer));});}
- if($('ijg-missed').checked||$('ijg-weak').checked){arr=arr.map(q=>{const h=history[q.id];const total=Number(h?.total||0),score=Number(h?.score||0);return {...q,_weight:h&&total?1+(1-score/total)*2:1};});}
- arr=shuffle(arr).sort((a,b)=>(b._weight||1)-(a._weight||1));
+ if($('ijg-skip').checked)arr=arr.filter(q=>!q.wasCorrect);
+ arr=arr.map(q=>{
+   let weight=1;
+   if($('ijg-missed').checked&&q.wasMissed)weight+=5;
+   if($('ijg-weak').checked&&q.topicAccuracy!==null)weight+=3*(1-q.topicAccuracy);
+   return {...q,_weight:weight};
+ });
+ arr=shuffle(arr).sort((a,b)=>b._weight-a._weight);
  const byDiff={easy:[],medium:[],hard:[]};arr.forEach(q=>byDiff[q.difficulty].push(q));
  const pct=[Number($('ijg-easy').value),Number($('ijg-medium').value),Number($('ijg-hard').value)];
  const desired=pct.map(x=>Math.floor(count*x/100));let rem=count-desired.reduce((a,b)=>a+b,0);for(let i=0;i<rem;i++)desired[i%3]++;
@@ -57,7 +74,7 @@ async function generate(){
   const questions=[];
   for(const q of quotas){const candidates=pool.filter(x=>String(x.subject).toLowerCase()===q.name.toLowerCase());const selected=weightedPick(candidates,q.count);if(selected.length<q.count)throw new Error(q.name+' has only '+selected.length+' eligible scored MCQs; '+q.count+' requested. Publish more questions or lower this quota.');questions.push(...selected);}
   if(questions.length!==count)throw new Error('The question bank could not meet the selected subject quotas.');
-  const test={id:'generated-'+Date.now(),subject:'Mixed Subjects',chapter:'All selected chapters',title:'Ijmatics Adaptive Practice Test',instructions:'Generated from published Ijmatics question banks. This practice attempt is not added to official chapter-test records.',duration,questions:questions.map(q=>({question:q.question,options:q.options})),};
+  const test={id:'generated-'+Date.now(),subject:'Mixed Subjects',chapter:'All selected chapters',title:'Ijmatics Adaptive Practice Test',instructions:'Generated from published Ijmatics question banks. This practice attempt is not added to official chapter-test records.',duration,questions:questions.map(q=>({question:q.question,options:q.options,chapter:q.chapter,reference:q.reference})),};
   const key={answers:questions.map(q=>q.answer),explanations:questions.map(q=>q.explanation)};
   if(typeof window.s1Open!=='function')throw new Error('The existing test runner is not available on this page.');
   say('Generated '+count+' questions. Opening your practice test…');
