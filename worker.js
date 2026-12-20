@@ -417,7 +417,7 @@ async function campaignApi(request, env, ctx) {
         textContent: `${message}\n\nThis is an administrator test email. It was not sent to students.`,
         htmlContent: `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>${escapeHtml(message).replace(/\n/g, "<br>")}</p><hr><p style="color:#777;font-size:12px">Administrator test email. No students were emailed.</p></div>`
       }, env);
-      return json({ ok: true, message: `Test email accepted by Brevo for ${TEST_RECIPIENT}.` });
+      return json({ ok: true, recipient: TEST_RECIPIENT, message: `Test email accepted by Brevo for ${TEST_RECIPIENT}.` });
     } catch (e) {
       return json({ error: e.message, stage: "brevo-send" }, 502);
     }
