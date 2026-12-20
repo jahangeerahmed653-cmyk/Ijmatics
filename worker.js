@@ -782,10 +782,11 @@ async function createPracticeSession(uid,body,env){
  if(!Number.isInteger(count)||count<1||count>200||!quotas.length||quotas.reduce((n,x)=>n+Number(x.count||0),0)!==count||diff.reduce((a,b)=>a+b,0)!==100)throw new Error("Practice test settings are invalid.");
  const allowed=["Biology","Chemistry","Physics","English","Logical Reasoning"];
  if(quotas.some(q=>!allowed.includes(String(q.name))||!Number.isInteger(Number(q.count))||Number(q.count)<0))throw new Error("A subject quota is invalid.");
- const tests=await listDocs("tests",env,500),pool=[];
+ const tests=await listDocs("tests",env,500),pool=[],keyCache=new Map();
  for(const t of tests){
   if(t.data.published!==true||t.data.secured!==true)continue;
   const key=await getDoc("testKeys/"+t.id,env);if(!key||!Array.isArray(key.data.answers)||key.data.answers.length!==(t.data.questions||[]).length)continue;
+  keyCache.set(t.id,{test:t.data,key:key.data});
   (t.data.questions||[]).forEach((q,index)=>{
    const answer=Number(key.data.answers[index]);
    if(!q||!q.question||!Array.isArray(q.options)||q.options.length!==4||!Number.isInteger(answer)||answer<0||answer>3)return;
@@ -800,8 +801,8 @@ async function createPracticeSession(uid,body,env){
   if(d.generated&&Array.isArray(d.generatedSources)&&Array.isArray(d.generatedAnswers)&&Array.isArray(d.selected)){
    d.generatedSources.forEach((src,i)=>{if(!src||!src.testId||!Number.isInteger(Number(src.index)))return;const k=src.testId+":"+Number(src.index);(history[k]||(history[k]=[])).push({selected:Number(d.selected[i]),answer:Number(d.generatedAnswers[i])})});
   }else if(d.testId&&Array.isArray(d.selected)){
-   const t=await getDoc("tests/"+d.testId,env),key=await getDoc("testKeys/"+d.testId,env);
-   if(t&&key&&Array.isArray(key.data.answers))d.selected.forEach((selected,index)=>{if(selected<0)return;const k=d.testId+":"+index;(history[k]||(history[k]=[])).push({selected:Number(selected),answer:Number(key.data.answers[index])})});
+   const cached=keyCache.get(d.testId);
+   if(cached&&Array.isArray(cached.key.answers))d.selected.forEach((selected,index)=>{if(selected<0)return;const k=d.testId+":"+index;(history[k]||(history[k]=[])).push({selected:Number(selected),answer:Number(cached.key.answers[index])})});
   }
  }
  const topic={};
