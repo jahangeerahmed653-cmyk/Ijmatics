@@ -872,8 +872,8 @@ async function studentApi(request,env){
   if(body.action==="createShare"){
    const email=String(claims.email||"").toLowerCase();if(!claims.email_verified||email!==String(env.IJMATICS_ADMIN_EMAIL||ADMIN_DEFAULT).toLowerCase())return json({error:"Administrator access required."},403);
    const test=await getDoc("tests/"+String(body.testId||""),env);if(!test||test.data.published!==true||test.data.secured!==true)return json({error:"Only a published secured test can be shared."},400);
-   const shareToken=randomToken(),expiresAt=new Date(Date.now()+30*86400000);
-   await putDoc("publicTestShares/"+shareToken,{testId:String(body.testId),active:true,createdAt:new Date(),expiresAt,createdBy:claims.sub,attemptCount:0},env);
+   const shareToken=randomToken();
+   await putDoc("publicTestShares/"+shareToken,{testId:String(body.testId),active:true,createdAt:new Date(),expiresAt:null,createdBy:claims.sub,attemptCount:0},env);
    return json({ok:true,token:shareToken,shareUrl:WORKER_ORIGIN+"/public-test?token="+shareToken,expiresAt:null});
   }
   return json({error:"Unsupported action."},400);
