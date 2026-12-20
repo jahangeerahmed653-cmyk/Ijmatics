@@ -720,9 +720,10 @@ startPublishedTest=async function(testId,index){
   s1Open({mode:'live',test:t,index});
  }catch(e){console.error(e);toast('Could not open test. Check Firestore rules.')}
 };
-async function s1ReviewResult(testId,index){
+async function s1ReviewResult(testId,index,attemptId){
  try{
-  const [rs,ts,rd]=await Promise.all([db.collection('users').doc(signedInUser.uid).collection('results').doc(testId).get(),db.collection('tests').doc(testId).get(),db.collection('testReferences').doc(testId).get()]);
+  const resultRef=db.collection('users').doc(signedInUser.uid),attemptRef=attemptId?resultRef.collection('attempts').doc(attemptId):resultRef.collection('results').doc(testId);
+  const [rs,ts,rd]=await Promise.all([attemptRef.get(),db.collection('tests').doc(testId).get(),db.collection('testReferences').doc(testId).get()]);
   if(!rs.exists||!ts.exists){toast('Result details are not available.');return}
   const t={id:ts.id,...ts.data()},res=rs.data(),refs=rd.exists?(rd.data().references||[]):[];
   (t.questions||[]).forEach((q,i)=>{if(refs[i])q.reference=refs[i]});
@@ -739,7 +740,7 @@ loadChapterAttempts=async function(index){
   const out=await Promise.all(rows.map(async x=>{
    let label,review='';
    if(typeof x.score==='number'){label=Number(x.score)+'/'+Number(x.total||0)+' ('+s1Pct(x.score,x.total)+'%)'}
-   else{const key=await s1FetchKey(x.testId);if(key){const sc=s1Score(x.selected||[],key.answers);label=sc+'/'+x.total+' ('+s1Pct(sc,x.total)+'%)'}else label='Submitted · marks not released yet';review='<button class="btn btn-secondary" onclick="s1ReviewResult(&quot;'+s1Esc(x.testId)+'&quot;,'+index+')">Review</button>'}
+   else{const key=await s1FetchKey(x.testId);if(key){const sc=s1Score(x.selected||[],key.answers);label=sc+'/'+x.total+' ('+s1Pct(sc,x.total)+'%)'}else label='Submitted · marks not released yet';review='<button class="btn btn-secondary" onclick="s1ReviewResult(&quot;'+s1Esc(x.testId)+'&quot;,'+index+','+ (x.id===x.testId?'null':'&quot;'+s1Esc(x.id)+'&quot;') +')">Review</button>'}
    const d=x.createdAt&&x.createdAt.toDate?x.createdAt.toDate().toLocaleDateString():'';
    return '<div class="s1-row"><div><b>'+s1Esc(x.testTitle||'Chapter test')+'</b><br><small>'+s1Esc(label)+(d?' · '+d:'')+'</small></div><div class="acts">'+review+'</div></div>';
   }));
