@@ -1119,9 +1119,15 @@ async function s2StaffLoad(){
   const q=s2IsAdmin()?db.collection('staffConversations').orderBy('updatedAt','desc').limit(100):
     db.collection('staffConversations').where((s2.profile&&s2.profile.role==='teacher')?'staffUid':'studentUid','==',signedInUser.uid);
   const snap=await q.get(),rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>s2Sec(b.updatedAt,a.updatedAt));
-  host.innerHTML=rows.length?rows.map(x=>'<div class="s1-row"><div><b>'+s1Esc(x.studentName||'Student')+'</b><br><small>'+s1Esc(x.lastMessage||'Private conversation')+'</small></div><button class="btn btn-secondary" onclick="s2StaffOpen(\''+x.id+'\')">Open</button></div>').join(''):'<small>No private staff conversations yet.</small>';
+  let picker='';
+  if(s2IsAdmin()){
+   const users=await db.collection('users').get(),students=users.docs.map(d=>({uid:d.id,...d.data()})).filter(x=>x.uid!==signedInUser.uid&&x.role!=='teacher'&&x.status!=='banned');
+   picker='<div class="form-group"><label>Start a private conversation with a student</label><select id="s2-staff-student" class="field"><option value="">Select student</option>'+students.map(x=>'<option value="'+s1Esc(x.uid)+'" data-name="'+s1Esc(x.publicName||x.displayName||'Student')+'">'+s1Esc(x.publicName||x.displayName||'Student')+'</option>').join('')+'</select></div><button class="btn btn-secondary" onclick="s2StaffStartFromPicker()">Start conversation</button>';
+  }
+  host.innerHTML=picker+(rows.length?rows.map(x=>'<div class="s1-row"><div><b>'+s1Esc(x.studentName||'Student')+'</b><br><small>'+s1Esc(x.lastMessage||'Private conversation')+'</small></div><button class="btn btn-secondary" onclick="s2StaffOpen(\''+x.id+'\')">Open</button></div>').join(''):'<small>No private staff conversations yet.</small>');
  }catch(e){console.warn('Private messages:',e);host.textContent='Private messages are not available until Firestore permissions are updated.'}
 }
+async function s2StaffStartFromPicker(){const sel=document.getElementById('s2-staff-student');if(!sel||!sel.value){toast('Select a student first.');return}const opt=sel.options[sel.selectedIndex];await s2StaffStart(sel.value,opt.getAttribute('data-name')||opt.text)}
 async function s2StaffStart(studentUid,studentName){
  if(!s2IsAdmin()&&!(s2.profile&&s2.profile.role==='teacher'))return;
  if(!studentUid||studentUid===signedInUser.uid)return;
