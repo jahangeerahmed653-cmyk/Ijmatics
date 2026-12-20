@@ -65,9 +65,11 @@ export default {
 
 /* HTTP and validation */
 
-function cors() {
+function cors(request) {
+  const origin = request?.headers?.get("Origin") || "";
+  const allowed = new Set(["https://ijmatics.geminilaunch.org", "https://ijmatics-staging.geminilaunch.org"]);
   return {
-    "Access-Control-Allow-Origin": "https://ijmatics.geminilaunch.org",
+    "Access-Control-Allow-Origin": allowed.has(origin) ? origin : "https://ijmatics.geminilaunch.org",
     "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
