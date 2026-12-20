@@ -669,17 +669,12 @@ async function s1Submit(auto){
  if(r.mode==='preview'){r.phase='review';r.key=r.previewKey;s1Render();return}
  if(r.mode==='generated'){
   try{
-   const answers=r.previewKey.answers||[];
-   const sources=r.sourceQuestions||[];
-   const score=s1Score(r.selected,answers);
-   await db.collection('users').doc(signedInUser.uid).collection('results').doc(t.id).set({
-    testId:t.id,testTitle:t.title||'Practice Test',subject:t.subject||'Mixed Subjects',chapter:t.chapter||'Generated practice',
-    total:t.questions.length,selected:r.selected,score,generated:true,generatedAnswers:answers,
-    generatedSources:sources,autoSubmitted:!!auto,createdAt:s1Ts()
-   });
-   r.phase='review';r.key=r.previewKey;s1Render();return;
+   const idToken=await signedInUser.getIdToken(),response=await fetch('https://ijmatics-email-scheduler.jahangeerahmedu.workers.dev/api/student',{method:'POST',headers:{'Authorization':'Bearer '+idToken,'Content-Type':'application/json'},body:JSON.stringify({action:'submitGenerated',generatedId:t.id,selected:r.selected,sources:r.sourceQuestions||[],autoSubmitted:!!auto})});
+   const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Server could not verify this practice test.');
+   r.serverResult=result.result;r.phase='review';r.key=r.previewKey;
+   if(typeof s2RefreshHomeStats==='function')await s2RefreshHomeStats();s1Render();return;
   }catch(e){
-   console.error(e);r.submitting=false;toast('Could not save your practice result. Check your connection and try again.');
+   console.error(e);r.submitting=false;toast(e.message||'Could not save your practice result. Check your connection and try again.');
    r.phase='run';r.deadline=Math.max(r.deadline,Date.now()+60000);s1Timer=setInterval(s1Tick,500);s1Render();return;
   }
  }
