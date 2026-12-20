@@ -407,6 +407,7 @@ async function login(){
  const email=document.getElementById('login-email').value.trim().toLowerCase(),pass=document.getElementById('login-password').value;
  if(!email||!pass){toast('Enter both email and password.');return}
  try {
+  await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
   const credential=await auth.signInWithEmailAndPassword(email,pass);
   signedInUser=credential.user;
   currentUser=(signedInUser.email||'Student').split('@')[0];
@@ -937,27 +938,30 @@ async function s2RefreshHomeStats(){
  if(note)note.textContent='Updating your progress…';
  try{
   const uid=signedInUser.uid;
-  const [results,challenges]=await Promise.all([
-   db.collection('users').doc(uid).collection('results').get(),
-   db.collection('users').doc(uid).collection('challengeResults').get().catch(()=>({docs:[]}))
-  ]);
-  const rows=results.docs.map(d=>({id:d.id,...d.data()}));
-  const scored=rows.filter(x=>typeof x.score==='number'&&Number.isFinite(x.score)&&Number(x.total)>0);
+  const [allRows,challenges]=await Promise.all([s2MyScored(),db.collection('users').doc(uid).collection('challengeResults').get().catch(()=>({docs:[]}))]);
+  const rows=allRows||[],scored=rows.filter(x=>typeof x.score==='number'&&Number.isFinite(x.score)&&Number(x.total)>0);
   const total=scored.reduce((n,x)=>n+Number(x.total),0),correct=scored.reduce((n,x)=>n+Number(x.score),0);
-  attempts.textContent=String(rows.length);
-  accuracy.textContent=total?Math.round(correct/total*100)+'%':'0%';
-  const days=new Set();
+  attempts.textContent=String(rows.length);accuracy.textContent=total?Math.round(correct/total*100)+'%':'0%';
+  const days=new Set(),keyDate=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   const asDate=v=>{try{const d=v&&v.toDate?v.toDate():new Date(v);return isNaN(d)?null:d}catch(e){return null}};
-  rows.forEach(x=>{const d=asDate(x.createdAt);if(d)days.add(d.toISOString().slice(0,10))});
-  (challenges.docs||[]).forEach(doc=>{const x=doc.data(),d=asDate(x.createdAt)|| (x.date?new Date(x.date+'T12:00:00'):null);if(d&&!isNaN(d))days.add(d.toISOString().slice(0,10))});
-  let run=0;const cursor=new Date();cursor.setHours(12,0,0,0);
-  if(!days.has(cursor.toISOString().slice(0,10)))cursor.setDate(cursor.getDate()-1);
-  while(days.has(cursor.toISOString().slice(0,10))&&run<366){run++;cursor.setDate(cursor.getDate()-1)}
+  rows.forEach(x=>{const d=asDate(x.createdAt);if(d)days.add(keyDate(d))});
+  (challenges.docs||[]).forEach(doc=>{const x=doc.data(),d=asDate(x.createdAt)||(x.date?new Date(x.date+'T12:00:00'):null);if(d&&!isNaN(d))days.add(keyDate(d))});
+  let run=0;const cursor=new Date();cursor.setHours(12,0,0,0);if(!days.has(keyDate(cursor)))cursor.setDate(cursor.getDate()-1);
+  while(days.has(keyDate(cursor))&&run<366){run++;cursor.setDate(cursor.getDate()-1)}
   if(streak)streak.textContent=String(run);
   if(note)note.textContent=rows.length+' test attempt(s) · '+scored.length+' scored · '+days.size+' active day(s).';
  }catch(e){console.error('Home stats:',e);if(note)note.textContent='Progress could not load. Check your connection and Firestore permissions.'}
 }
+const S2_SESSION_KEY='ijmatics_last_activity_v1',S2_SESSION_LIMIT=24*60*60*1000;
+function s2SessionExpired(){try{const last=Number(localStorage.getItem(S2_SESSION_KEY)||0);return !!last&&Date.now()-last>=S2_SESSION_LIMIT}catch(e){return false}}
+function s2TouchSession(){if(!signedInUser)return;try{localStorage.setItem(S2_SESSION_KEY,String(Date.now()))}catch(e){}}
+let s2SessionTimer=null;
+function s2StartSession(){s2TouchSession();if(s2SessionTimer)clearInterval(s2SessionTimer);s2SessionTimer=setInterval(async()=>{if(signedInUser&&s2SessionExpired()){clearInterval(s2SessionTimer);s2SessionTimer=null;try{await auth.signOut()}catch(e){}signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');toast('Your 24-hour session expired. Please sign in again.')}},60000)}
+['click','keydown','touchstart','scroll'].forEach(ev=>document.addEventListener(ev,()=>{if(signedInUser)s2TouchSession()},{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&signedInUser){if(s2SessionExpired()){auth.signOut().catch(()=>{});signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');toast('Your 24-hour session expired. Please sign in again.')}else s2TouchSession()}});
 async function s2AfterLogin(){
+ if(s2SessionExpired()){try{await auth.signOut()}catch(e){}signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');toast('Your 24-hour session expired. Please sign in again.');return}
+ s2StartSession();
  try{await s2.profP}catch(e){}
  if(s2.profile&&s2.profile.status==='suspended'){toast('Your account has been suspended. Please contact the administrator.');try{await auth.signOut()}catch(e){}signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');return}
  const t=document.getElementById('teacher-nav-item'),tl=document.getElementById('teacher-nav-label'),isT=s2.profile&&s2.profile.role==='teacher';
@@ -1317,10 +1321,11 @@ async function s2Analytics(){
 async function s2Moderation(){
  const host=document.getElementById('s2-panel');
  try{
-  const [rp,ds]=await Promise.all([db.collection('reports').orderBy('createdAt','desc').limit(50).get(),db.collection('discussions').orderBy('createdAt','desc').limit(50).get()]);
-  host.innerHTML='<div class="card"><h4 style="font-size:13px;margin-bottom:6px">Reports</h4>'+(rp.empty?'No reports.':rp.docs.map(d=>{const x=d.data();return '<div class="s1-row"><div><b>'+s1Esc(x.reason)+'</b><br><small>'+s1Esc(x.excerpt||'')+'</small></div><div class="acts"><button class="btn btn-secondary" onclick="s2ModRemove(\''+d.id+'\',\''+x.discussionId+'\',\''+(x.replyId||'')+'\')">Remove content</button><button class="btn btn-secondary" onclick="s2ModDismiss(\''+d.id+'\')">Dismiss</button></div></div>'}).join(''))+'</div><div class="card"><h4 style="font-size:13px;margin-bottom:6px">Recent discussions</h4>'+(ds.empty?'None yet.':ds.docs.map(d=>'<div class="s1-row"><div><b>'+s1Esc(d.data().title)+'</b><br><small>'+s1Esc(d.data().subject)+' · '+s1Esc(d.data().chapter)+' · '+s1Esc(d.data().authorName)+'</small></div><div class="acts"><button class="btn btn-secondary" onclick="s2ModRemove(\'\',\''+d.id+'\',\'\')">Remove</button></div></div>').join(''))+'</div>';
+  const [rp,ds,chats]=await Promise.all([db.collection('reports').orderBy('createdAt','desc').limit(50).get(),db.collection('discussions').orderBy('createdAt','desc').limit(50).get(),db.collection('batchMessages').orderBy('createdAt','desc').limit(50).get().catch(()=>({docs:[]}))]);
+  host.innerHTML='<div class="card"><h4 style="font-size:13px;margin-bottom:6px">Reports</h4>'+(rp.empty?'No reports.':rp.docs.map(d=>{const x=d.data();return '<div class="s1-row"><div><b>'+s1Esc(x.reason)+'</b><br><small>'+s1Esc(x.excerpt||'')+'</small></div><div class="acts"><button class="btn btn-secondary" onclick="s2ModRemove(\''+d.id+'\',\''+x.discussionId+'\',\''+(x.replyId||'')+'\')">Remove content</button><button class="btn btn-secondary" onclick="s2ModDismiss(\''+d.id+'\')">Dismiss</button></div></div>'}).join(''))+'</div><div class="card"><h4 style="font-size:13px;margin-bottom:6px">Recent discussions</h4>'+(ds.empty?'None yet.':ds.docs.map(d=>'<div class="s1-row"><div><b>'+s1Esc(d.data().title)+'</b><br><small>'+s1Esc(d.data().subject)+' · '+s1Esc(d.data().chapter)+' · '+s1Esc(d.data().authorName)+'</small></div><div class="acts"><button class="btn btn-secondary" onclick="s2ModRemove(\'\',\''+d.id+'\',\'\')">Remove</button></div></div>').join(''))+'</div><div class="card"><h4 style="font-size:13px;margin-bottom:6px">Batch Chat moderation</h4>'+(chats.docs.length?chats.docs.map(d=>'<div class="s1-row"><div><b>'+s1Esc(d.data().name||'Student')+'</b><br><small>'+s1Esc(d.data().text||'')+'</small></div><div class="acts"><button class="btn btn-secondary" onclick="s2ModDeleteChat(\''+d.id+'\')">Delete message</button></div></div>').join(''):'No chat messages available (or chat permissions are not configured).')+'</div>';
  }catch(e){console.error(e);host.textContent=adminErrorText(e)}
 }
+async function s2ModDeleteChat(id){if(!s2IsAdmin()||!confirm('Delete this batch chat message for everyone?'))return;try{await db.collection('batchMessages').doc(id).delete();toast('Chat message deleted.');s2Moderation()}catch(e){console.error(e);toast('Could not delete chat message. Check Firestore rules.')}}
 async function s2ModRemove(reportId,did,rid){
  if(!s2IsAdmin()||!confirm('Remove this content permanently?'))return;
  try{
