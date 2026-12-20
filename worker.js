@@ -740,6 +740,7 @@ async function ensureStudentAccess(uid,env){
  let doc=await getDoc("users/"+uid,env);if(!doc)return {allowed:true,profile:{role:"student",status:"active"}};
  const u=doc.data||{},now=new Date();
  if(!u.role||!u.status){await patchDoc("users/"+uid,{role:u.role||"student",status:u.status||"active",updatedAt:now},env,doc.updateTime);doc=await getDoc("users/"+uid,env)}
+ if(doc.data.role!=="student")return {allowed:true,profile:doc.data};
  if(doc.data.status==="banned"&&timestampMs(doc.data.banUntil)>Date.now())return {allowed:false,profile:doc.data,banUntil:new Date(timestampMs(doc.data.banUntil)).toISOString()};
  if(u.status==="banned"){await patchDoc("users/"+uid,{status:"active",banUntil:null,banReason:null,streakCount:0,updatedAt:now},env,doc.updateTime);doc=await getDoc("users/"+uid,env)}
  const last=String(doc.data.lastCompletedDate||""),streak=Number(doc.data.streakCount||0),yesterday=shiftDate(karachiDate(now),-1);
@@ -798,7 +799,7 @@ async function studentApi(request,env){
 }
 async function publicTestApiGet(url,env){
  const token=String(url.searchParams.get("token")||"");if(!/^[A-Za-z0-9_-]{20,100}$/.test(token))return json({error:"Invalid share link."},400);
- const share=await getDoc("publicTestShares/"+token,env);if(!share||share.data.active!==true||timestampMs(share.data.expiresAt)<=Date.now())return json({error:"This test link expired or was disabled."},404);
+ const share=await getDoc("publicTestShares/"+token,env);if(!share||share.data.active!==true||(share.data.expiresAt && timestampMs(share.data.expiresAt)<=Date.now()))return json({error:"This test link expired or was disabled."},404);
  const test=await getDoc("tests/"+share.data.testId,env);if(!test||test.data.published!==true||test.data.secured!==true)return json({error:"Test unavailable."},404);
  return json({ok:true,title:test.data.title||"Ijmatics Test",subject:test.data.subject||"",chapter:test.data.chapter||"",questions:(test.data.questions||[]).map(q=>({question:String(q.question||""),options:(q.options||[]).map(String)}))});
 }
