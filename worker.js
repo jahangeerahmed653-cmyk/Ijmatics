@@ -765,6 +765,27 @@ async function recordVerifiedAttempt(uid,testId,selected,autoSubmitted,env){
  await patchDoc("users/"+uid,{role:p.role||"student",status:"active",lastCompletedDate:today,streakCount:streak,streakUpdatedAt:now,updatedAt:now},env,profileDoc?.updateTime||null);
  return {attemptId,score,total:qs.length,pct:record.pct,streak,createdAt:now.toISOString()};
 }
+async function recordGeneratedAttempt(uid,generatedId,selected,sources,autoSubmitted,env){
+ if(typeof generatedId!=="string"||generatedId.length>120||!Array.isArray(selected)||!Array.isArray(sources)||!sources.length||sources.length!==selected.length||sources.length>500)throw new Error("Generated practice submission is invalid.");
+ const cache=new Map(),answers=[],seen=new Set();let score=0;
+ for(let i=0;i<sources.length;i++){
+  const src=sources[i]||{},testId=String(src.testId||""),index=Number(src.index);
+  if(!/^[A-Za-z0-9_-]{1,150}$/.test(testId)||!Number.isInteger(index)||index<0)throw new Error("A source question reference is invalid.");
+  const unique=testId+":"+index;if(seen.has(unique))throw new Error("Duplicate source questions are not allowed.");seen.add(unique);
+  if(!cache.has(testId)){const [test,key]=await Promise.all([getDoc("tests/"+testId,env),getDoc("testKeys/"+testId,env)]);if(!test||test.data.published!==true||test.data.secured!==true||!key||!Array.isArray(key.data.answers))throw new Error("A source question is no longer available.");cache.set(testId,{test,key})}
+  const source=cache.get(testId),q=(source.test.data.questions||[])[index],answer=Number(source.key.data.answers[index]),choice=selected[i];
+  if(!q||!Array.isArray(q.options)||q.options.length!==4||!Number.isInteger(answer)||answer<0||answer>3)throw new Error("A source answer key is invalid.");
+  if(!Number.isInteger(choice)||choice< -1||choice>3)throw new Error("An answer choice is invalid.");
+  answers.push(answer);if(choice>=0&&choice===answer)score++;
+ }
+ const access=await ensureStudentAccess(uid,env);if(!access.allowed){const e=new Error("Your account is temporarily restricted for missing the daily study streak.");e.status=403;e.banUntil=access.banUntil;throw e}
+ const now=new Date(),today=karachiDate(now),profileDoc=await getDoc("users/"+uid,env),p=profileDoc?.data||{},last=String(p.lastCompletedDate||"");
+ let streak=1;if(last===today)streak=Math.max(1,Number(p.streakCount||0));else if(last===shiftDate(today,-1))streak=Number(p.streakCount||0)+1;
+ const attemptId=crypto.randomUUID(),record={attemptId,testId:generatedId,testTitle:"Ijmatics Adaptive Practice Test",subject:"Mixed Subjects",chapter:"Generated practice",total:sources.length,selected,score,pct:Math.round(score/sources.length*1000)/10,generated:true,generatedAnswers:answers,generatedSources:sources,autoSubmitted:!!autoSubmitted,createdAt:now,verifiedByServer:true};
+ await putDoc("users/"+uid+"/attempts/"+attemptId,record,env);
+ await patchDoc("users/"+uid,{role:p.role||"student",status:"active",lastCompletedDate:today,streakCount:streak,streakUpdatedAt:now,updatedAt:now},env,profileDoc?.updateTime||null);
+ return {attemptId,score,total:sources.length,pct:record.pct,streak,createdAt:now.toISOString()};
+}
 async function recordChallengeAttempt(uid,challengeId,selected,env){
  if(!/^[A-Za-z0-9_-]{1,150}$/.test(challengeId))throw new Error("Invalid challenge identifier.");
  const [challenge,key]=await Promise.all([getDoc("challenges/"+challengeId,env),getDoc("challengeKeys/"+challengeId,env)]);
@@ -787,6 +808,7 @@ async function studentApi(request,env){
   if(body.action==="status"){const s=await ensureStudentAccess(claims.sub,env);return json({ok:true,allowed:s.allowed,status:s.profile.status||"active",banUntil:s.banUntil||null})}
   if(body.action==="submitTest"){if(!Array.isArray(body.selected))return json({error:"Submitted answers are missing."},400);return json({ok:true,result:await recordVerifiedAttempt(claims.sub,String(body.testId||""),body.selected,!!body.autoSubmitted,env)})}
   if(body.action==="submitChallenge"){if(!Array.isArray(body.selected))return json({error:"Submitted answers are missing."},400);return json({ok:true,result:await recordChallengeAttempt(claims.sub,String(body.challengeId||""),body.selected,env)})}
+  if(body.action==="submitGenerated"){return json({ok:true,result:await recordGeneratedAttempt(claims.sub,String(body.generatedId||""),body.selected,body.sources,!!body.autoSubmitted,env)})}
   if(body.action==="createShare"){
    const email=String(claims.email||"").toLowerCase();if(!claims.email_verified||email!==String(env.IJMATICS_ADMIN_EMAIL||ADMIN_DEFAULT).toLowerCase())return json({error:"Administrator access required."},403);
    const test=await getDoc("tests/"+String(body.testId||""),env);if(!test||test.data.published!==true||test.data.secured!==true)return json({error:"Only a published secured test can be shared."},400);
