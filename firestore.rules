@@ -2,6 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
     function signedIn() {
       return request.auth != null
         && (!exists(userPath(request.auth.uid))
@@ -12,9 +15,6 @@ service cloud.firestore {
       return signedIn()
         && request.auth.token.email == 'jahangeerahmedu@gmail.com'
         && request.auth.token.email_verified == true;
-    }
-    function userPath(uid) {
-      return /databases/$(database)/documents/users/$(uid);
     }
     function isTeacher() {
       return signedIn()
