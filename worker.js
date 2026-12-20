@@ -51,6 +51,10 @@ export default {
       if (url.pathname === "/api/campaign" && request.method === "POST") {
         return await campaignApi(request, env, ctx);
       }
+      if (url.pathname === "/api/student" && request.method === "POST") return await studentApi(request, env);
+      if (url.pathname === "/api/public-test" && request.method === "GET") return await publicTestApiGet(url, env);
+      if (url.pathname === "/api/public-test" && request.method === "POST") return await publicTestApiPost(request, env);
+      if (url.pathname === "/public-test" && request.method === "GET") return html(publicTestPage(url.searchParams.get("token") || ""));
       return json({ error: "Not found." }, 404);
     } catch (e) {
       console.error("Request failed:", safeError(e));
@@ -712,6 +716,7 @@ async function updateCampaignCounts(id, env, lease) {
 }
 
 async function runScheduler(env) {
+  try { await enforceDailyStreaks(env); } catch (e) { console.error("Daily streak enforcement failed:", safeError(e)); }
   try {
     const docs = await listDocs("emailCampaigns", env, 500);
     const dueCampaigns = docs
@@ -722,6 +727,90 @@ async function runScheduler(env) {
   } catch (e) {
     console.error("Scheduler failed:", safeError(e));
   }
+}
+
+
+/* Ijmatics verified submissions, anonymous test links, and streak enforcement */
+function karachiDate(value=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Karachi",year:"numeric",month:"2-digit",day:"2-digit"}).format(value)}
+function shiftDate(s,n){const [y,m,d]=s.split("-").map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10)}
+function randomToken(n=24){const b=new Uint8Array(n);crypto.getRandomValues(b);return b64url(b)}
+function tokenFrom(request){const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);return m?m[1]:""}
+async function verifyStudent(request,env){if(!tokenFrom(request))throw new Error("Sign in to continue.");return verifyIdToken(tokenFrom(request),env)}
+async function ensureStudentAccess(uid,env){
+ let doc=await getDoc("users/"+uid,env);if(!doc)return {allowed:true,profile:{role:"student",status:"active"}};
+ const u=doc.data||{},now=new Date();
+ if(u.status==="banned"&&timestampMs(u.banUntil)>Date.now())return {allowed:false,profile:u,banUntil:new Date(timestampMs(u.banUntil)).toISOString()};
+ if(u.status==="banned"){await patchDoc("users/"+uid,{status:"active",banUntil:null,banReason:null,streakCount:0,updatedAt:now},env,doc.updateTime);doc=await getDoc("users/"+uid,env)}
+ const last=String(doc.data.lastCompletedDate||""),streak=Number(doc.data.streakCount||0),yesterday=shiftDate(karachiDate(now),-1);
+ if(last&&streak>0&&last<yesterday){const until=new Date(now.getTime()+7*86400000);await patchDoc("users/"+uid,{status:"banned",banUntil:until,banReason:"missed_daily_streak",bannedAt:now,updatedAt:now},env,doc.updateTime);return {allowed:false,profile:{...doc.data,status:"banned"},banUntil:until.toISOString()}}
+ return {allowed:true,profile:doc.data};
+}
+async function recordVerifiedAttempt(uid,testId,selected,autoSubmitted,env){
+ if(!/^[A-Za-z0-9_-]{1,150}$/.test(testId))throw new Error("Invalid test identifier.");
+ const [test,key]=await Promise.all([getDoc("tests/"+testId,env),getDoc("testKeys/"+testId,env)]);
+ if(!test||test.data.published!==true||test.data.secured!==true)throw new Error("Published test unavailable.");
+ if(!key||!Array.isArray(key.data.answers))throw new Error("Answer key unavailable.");
+ const qs=test.data.questions||[],answers=key.data.answers;
+ if(!qs.length||qs.length!==answers.length||selected.length!==qs.length||qs.length>500)throw new Error("Submitted answers do not match the test.");
+ let score=0;
+ for(let i=0;i<qs.length;i++){const v=selected[i];if(!Number.isInteger(v)||v< -1||v>=(qs[i].options||[]).length)throw new Error("Invalid answer choice.");if(v>=0&&v===Number(answers[i]))score++}
+ const access=await ensureStudentAccess(uid,env);if(!access.allowed){const e=new Error("Your account is temporarily restricted for missing the daily study streak.");e.status=403;e.banUntil=access.banUntil;throw e}
+ const now=new Date(),today=karachiDate(now),profileDoc=await getDoc("users/"+uid,env),p=profileDoc?.data||{},last=String(p.lastCompletedDate||"");
+ let streak=1;if(last===today)streak=Math.max(1,Number(p.streakCount||0));else if(last===shiftDate(today,-1))streak=Number(p.streakCount||0)+1;
+ const attemptId=crypto.randomUUID(),record={attemptId,testId,testTitle:String(test.data.title||"Test"),subject:String(test.data.subject||""),chapter:String(test.data.chapter||""),total:qs.length,selected,score,pct:Math.round(score/qs.length*1000)/10,autoSubmitted:!!autoSubmitted,createdAt:now,verifiedByServer:true};
+ await putDoc("users/"+uid+"/attempts/"+attemptId,record,env);
+ await putDoc("users/"+uid+"/results/"+testId,record,env);
+ await patchDoc("users/"+uid,{role:p.role||"student",status:"active",lastCompletedDate:today,streakCount:streak,streakUpdatedAt:now,updatedAt:now},env,profileDoc?.updateTime||null);
+ return {attemptId,score,total:qs.length,pct:record.pct,streak,createdAt:now.toISOString()};
+}
+async function studentApi(request,env){
+ let claims,body;try{claims=await verifyStudent(request,env)}catch(e){return json({error:e.message},401)}
+ try{body=await request.json()}catch{return json({error:"Invalid JSON."},400)}
+ try{
+  if(body.action==="status"){const s=await ensureStudentAccess(claims.sub,env);return json({ok:true,allowed:s.allowed,status:s.profile.status||"active",banUntil:s.banUntil||null})}
+  if(body.action==="submitTest"){if(!Array.isArray(body.selected))return json({error:"Submitted answers are missing."},400);return json({ok:true,result:await recordVerifiedAttempt(claims.sub,String(body.testId||""),body.selected,!!body.autoSubmitted,env)})}
+  if(body.action==="createShare"){
+   const email=String(claims.email||"").toLowerCase();if(!claims.email_verified||email!==String(env.IJMATICS_ADMIN_EMAIL||ADMIN_DEFAULT).toLowerCase())return json({error:"Administrator access required."},403);
+   const test=await getDoc("tests/"+String(body.testId||""),env);if(!test||test.data.published!==true||test.data.secured!==true)return json({error:"Only a published secured test can be shared."},400);
+   const shareToken=randomToken(),expiresAt=new Date(Date.now()+30*86400000);
+   await putDoc("publicTestShares/"+shareToken,{testId:String(body.testId),active:true,createdAt:new Date(),expiresAt,createdBy:claims.sub,attemptCount:0},env);
+   return json({ok:true,token:shareToken,shareUrl:WORKER_ORIGIN+"/public-test?token="+shareToken,expiresAt:expiresAt.toISOString()});
+  }
+  return json({error:"Unsupported action."},400);
+ }catch(e){return json({error:e.message||"Request failed.",banUntil:e.banUntil||null},e.status||400)}
+}
+async function publicTestApiGet(url,env){
+ const token=String(url.searchParams.get("token")||"");if(!/^[A-Za-z0-9_-]{20,100}$/.test(token))return json({error:"Invalid share link."},400);
+ const share=await getDoc("publicTestShares/"+token,env);if(!share||share.data.active!==true||timestampMs(share.data.expiresAt)<=Date.now())return json({error:"This test link expired or was disabled."},404);
+ const test=await getDoc("tests/"+share.data.testId,env);if(!test||test.data.published!==true||test.data.secured!==true)return json({error:"Test unavailable."},404);
+ return json({ok:true,title:test.data.title||"Ijmatics Test",subject:test.data.subject||"",chapter:test.data.chapter||"",questions:(test.data.questions||[]).map(q=>({question:String(q.question||""),options:(q.options||[]).map(String)}))});
+}
+async function publicTestApiPost(request,env){
+ let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
+ const token=String(b.token||""),selected=b.selected;if(!/^[A-Za-z0-9_-]{20,100}$/.test(token)||!Array.isArray(selected))return json({error:"Invalid submission."},400);
+ try{
+  const share=await getDoc("publicTestShares/"+token,env);if(!share||share.data.active!==true||timestampMs(share.data.expiresAt)<=Date.now())return json({error:"This test link expired or was disabled."},404);
+  const test=await getDoc("tests/"+share.data.testId,env),key=await getDoc("testKeys/"+share.data.testId,env);if(!test||!key)return json({error:"Test unavailable."},404);
+  const qs=test.data.questions||[],answers=key.data.answers||[];if(!qs.length||qs.length!==answers.length||selected.length!==qs.length||qs.length>200)return json({error:"Answer count does not match."},400);
+  let score=0;for(let i=0;i<qs.length;i++){const v=selected[i];if(!Number.isInteger(v)||v< -1||v>=(qs[i].options||[]).length)return json({error:"Invalid answer choice."},400);if(v>=0&&v===Number(answers[i]))score++}
+  const now=new Date(),pct=Math.round(score/qs.length*1000)/10;
+  await putDoc("publicTestAttempts/"+crypto.randomUUID(),{shareToken:token,testId:share.data.testId,testTitle:String(test.data.title||"Test"),total:qs.length,selected,score,pct,createdAt:now,anonymous:true},env);
+  await patchDoc("publicTestShares/"+token,{attemptCount:Number(share.data.attemptCount||0)+1,lastAttemptAt:now},env,share.updateTime);
+  return json({ok:true,score,total:qs.length,pct});
+ }catch(e){return json({error:e.message||"Could not submit."},500)}
+}
+function publicTestPage(token){
+ const safe=escapeHtml(String(token||""));if(!/^[A-Za-z0-9_-]{20,100}$/.test(token))return "<!doctype html><html><body><h2>Invalid Ijmatics test link</h2></body></html>";
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ijmatics Public Test</title><style>body{font-family:Arial;background:#f3f6f7;color:#172b32;padding:18px}.wrap{max-width:760px;margin:auto}.card{background:white;border-radius:12px;padding:18px;margin:12px 0}label{display:block;padding:8px 0}button{background:#087f83;color:white;border:0;border-radius:8px;padding:11px 18px}</style></head><body><main class="wrap"><h2>Ijmatics · Public Test</h2><div id="app" class="card">Loading…</div></main><script>const token="'+safe+'",app=document.getElementById("app");let answers=[];function esc(s){return String(s).replace(/[&<>"\x27]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\x27":"&#39;"}[c]))}async function load(){try{const r=await fetch("/api/public-test?token="+encodeURIComponent(token)),d=await r.json();if(!r.ok)throw Error(d.error);answers=Array(d.questions.length).fill(-1);app.innerHTML="<h3>"+esc(d.title)+"</h3><p>"+esc(d.subject)+" · "+esc(d.chapter)+" · "+d.questions.length+" MCQs</p>"+d.questions.map((q,i)=>"<section class=card><b>"+(i+1)+". "+esc(q.question)+"</b>"+q.options.map((o,j)=>"<label><input type=radio name=q"+i+" value="+j+"> "+String.fromCharCode(65+j)+". "+esc(o)+"</label>").join("")+"</section>").join("")+"<button id=submit>Submit test</button>";app.querySelectorAll("input").forEach(x=>x.onchange=()=>answers[Number(x.name.slice(1))]=Number(x.value));document.getElementById("submit").onclick=submit}catch(e){app.textContent=e.message}}async function submit(){const b=document.getElementById("submit");b.disabled=true;try{const r=await fetch("/api/public-test",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,selected:answers})}),d=await r.json();if(!r.ok)throw Error(d.error);app.innerHTML="<h2>Submitted</h2><h3>Score: "+d.score+"/"+d.total+" ("+d.pct+"%)</h3><p>Recorded anonymously.</p>"}catch(e){b.disabled=false;alert(e.message)}}load();</script></body></html>';
+}
+/* Run streak enforcement once per Karachi calendar date; never ban an account with no completed-test history. */
+async function enforceDailyStreaks(env){
+ const today=karachiDate(),control=await getDoc("system/streakEnforcement",env);if(control?.data?.checkedDate===today)return;
+ if(control){try{await patchDoc("system/streakEnforcement",{checkedDate:today,checkedAt:new Date()},env,control.updateTime)}catch(e){if(e.status===409||e.providerStatus==="FAILED_PRECONDITION")return;throw e}}
+ else{try{await putDoc("system/streakEnforcement",{checkedDate:today,checkedAt:new Date()},env)}catch{return}}
+ const yesterday=shiftDate(today,-1),users=await listDocs("users",env,500);
+ for(const user of users){const u=user.data||{},last=String(u.lastCompletedDate||"");if((u.role||"student")!=="student"||!last||Number(u.streakCount||0)<1||last>=yesterday||u.status==="banned")continue;const until=new Date(Date.now()+7*86400000);await patchDoc("users/"+user.id,{status:"banned",banUntil:until,banReason:"missed_daily_streak",bannedAt:new Date(),updatedAt:new Date()},env,user.updateTime).catch(e=>console.error("Streak ban failed",user.id,safeError(e)))}
+ for(const user of users){if(user.data.status==="banned"&&timestampMs(user.data.banUntil)<=Date.now())await patchDoc("users/"+user.id,{status:"active",banUntil:null,banReason:null,streakCount:0,updatedAt:new Date()},env,user.updateTime).catch(e=>console.error("Ban expiry failed",user.id,safeError(e)))}
 }
 
 /* Unsubscribe */
