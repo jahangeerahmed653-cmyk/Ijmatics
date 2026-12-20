@@ -823,14 +823,28 @@ function publicTestPage(token){
 }
 /* Run streak enforcement once per Karachi calendar date; never ban an account with no completed-test history. */
 async function enforceDailyStreaks(env){
- const today=karachiDate(),control=await getDoc("system/streakEnforcement",env);if(control?.data?.checkedDate===today)return;
- if(control){try{await patchDoc("system/streakEnforcement",{checkedDate:today,checkedAt:new Date()},env,control.updateTime)}catch(e){if(e.status===409||e.providerStatus==="FAILED_PRECONDITION")return;throw e}}
- else{try{await putDoc("system/streakEnforcement",{checkedDate:today,checkedAt:new Date()},env)}catch{return}}
+ const today=karachiDate(),now=new Date();
+ let control=await getDoc("system/streakEnforcement",env);
+ if(control?.data?.checkedDate===today)return;
+ if(control?.data?.processingDate===today&&Date.now()-timestampMs(control.data.processingAt)<120000)return;
+ const lock={processingDate:today,processingAt:now};
+ if(control){await patchDoc("system/streakEnforcement",lock,env,control.updateTime);control=await getDoc("system/streakEnforcement",env)}
+ else{await putDoc("system/streakEnforcement",lock,env);control=await getDoc("system/streakEnforcement",env)}
  const yesterday=shiftDate(today,-1),users=await listDocs("users",env,500);
- for(const user of users){const u=user.data||{},last=String(u.lastCompletedDate||"");if((u.role||"student")!=="student"||!last||Number(u.streakCount||0)<1||last>=yesterday||u.status==="banned")continue;const until=new Date(Date.now()+7*86400000);await patchDoc("users/"+user.id,{status:"banned",banUntil:until,banReason:"missed_daily_streak",bannedAt:new Date(),updatedAt:new Date()},env,user.updateTime).catch(e=>console.error("Streak ban failed",user.id,safeError(e)))}
- for(const user of users){if(user.data.status==="banned"&&timestampMs(user.data.banUntil)<=Date.now())await patchDoc("users/"+user.id,{status:"active",banUntil:null,banReason:null,streakCount:0,updatedAt:new Date()},env,user.updateTime).catch(e=>console.error("Ban expiry failed",user.id,safeError(e)))}
+ for(const user of users){
+  const u=user.data||{},last=String(u.lastCompletedDate||"");
+  if((u.role||"student")!=="student"||!last||Number(u.streakCount||0)<1||last>=yesterday||["banned","suspended","disabled","inactive"].includes(u.status))continue;
+  const until=new Date(Date.now()+7*86400000);
+  await patchDoc("users/"+user.id,{status:"banned",banUntil:until,banReason:"missed_daily_streak",bannedAt:new Date(),updatedAt:new Date()},env,user.updateTime);
+ }
+ for(const user of users){
+  if(user.data.status==="banned"&&timestampMs(user.data.banUntil)<=Date.now()){
+   await patchDoc("users/"+user.id,{status:"active",banUntil:null,banReason:null,streakCount:0,updatedAt:new Date()},env,user.updateTime);
+  }
+ }
+ const latest=await getDoc("system/streakEnforcement",env);
+ if(latest)await patchDoc("system/streakEnforcement",{checkedDate:today,checkedAt:new Date(),processingDate:null,processingAt:null},env,latest.updateTime);
 }
-
 /* Unsubscribe */
 
 async function hmac(uid, env) {
