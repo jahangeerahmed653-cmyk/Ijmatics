@@ -2,7 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() { return request.auth != null; }
+    function signedIn() {
+      return request.auth != null
+        && (!exists(userPath(request.auth.uid))
+            || !('status' in get(userPath(request.auth.uid)).data)
+            || get(userPath(request.auth.uid)).data.status != 'banned');
+    }
     function isAdmin() {
       return signedIn()
         && request.auth.token.email == 'jahangeerahmedu@gmail.com'
