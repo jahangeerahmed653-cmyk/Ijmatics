@@ -943,7 +943,7 @@ async function s2RefreshHomeStats(){
   ]);
   const rows=results.docs.map(d=>({id:d.id,...d.data()}));
   const scored=rows.filter(x=>typeof x.score==='number'&&Number.isFinite(x.score)&&Number(x.total)>0);
-  const total=scored.reduce((n,x)=>n+Number(x.total),0),correct=scored.reduce((n,x)=>n=>n+Number(x.score),0);
+  const total=scored.reduce((n,x)=>n+Number(x.total),0),correct=scored.reduce((n,x)=>n+Number(x.score),0);
   attempts.textContent=String(rows.length);
   accuracy.textContent=total?Math.round(correct/total*100)+'%':'0%';
   const days=new Set();
@@ -1375,7 +1375,7 @@ async function s2ChalDel(id){if(!confirm('Delete this challenge? Student scores 
 /* ---------- page hooks ---------- */
 const s2ShowPageOrig=showPage;
 const s2SubmitRefreshOrig=s1Submit;
-s1Submit=async function(auto){const before=s1Runner;await s2SubmitRefreshOrig(auto);if(before&&before.phase==='run'&&before.mode!=='preview'&&before.phase==='review')s2RefreshHomeStats();};
+s1Submit=async function(auto){const mode=s1Runner&&s1Runner.mode;await s2SubmitRefreshOrig(auto);if(mode!=='preview'&&s1Runner&&s1Runner.phase==='review')s2RefreshHomeStats();};
 
 showPage=function(name){
  s2ShowPageOrig(name);
