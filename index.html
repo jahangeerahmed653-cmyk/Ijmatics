@@ -597,7 +597,7 @@ const s1Esc=s=>escapeHtml(s==null?'':s);
 /* ---------- student profile document (needed for student management in later stages) ---------- */
 async function s1EnsureProfile(){
  try{const ref=db.collection('users').doc(signedInUser.uid);const d=await ref.get();
-  if(!d.exists)await ref.set({email:signedInUser.email,displayName:(signedInUser.email||'').split('@')[0],createdAt:s1Ts()});
+  if(!d.exists)await ref.set({email:signedInUser.email,displayName:(signedInUser.email||'').split('@')[0],publicName:'Student '+signedInUser.uid.slice(0,4).toUpperCase(),role:'student',status:'active',createdAt:s1Ts()});
  }catch(e){console.warn('Profile not created',e)}
 }
 const s1OrigLogin=login;
@@ -935,7 +935,7 @@ async function s2EnsureProfile(){
  try{
   const ref=db.collection('users').doc(signedInUser.uid),d=await ref.get(),pub='Student '+signedInUser.uid.slice(0,4).toUpperCase();
   if(!d.exists){await ref.set({email:signedInUser.email,displayName:(signedInUser.email||'').split('@')[0],publicName:pub,role:'student',status:'active',createdAt:s1Ts()});s2.profile={publicName:pub,role:'student',status:'active'}}
-  else{s2.profile=d.data();if(!s2.profile.publicName){await ref.update({publicName:pub});s2.profile.publicName=pub}}
+  else{s2.profile=d.data();const patch={};if(!s2.profile.publicName)patch.publicName=pub;if(!s2.profile.role)patch.role='student';if(!s2.profile.status)patch.status='active';if(Object.keys(patch).length){try{await ref.update(patch);s2.profile={...s2.profile,...patch}}catch(profileUpdateError){console.warn('Profile defaults require server repair:',profileUpdateError)}}}
  }catch(e){console.warn('Profile',e);s2.profile=s2.profile||{}}
 }
 const s2OrigLogin=login;
