@@ -765,27 +765,84 @@ async function recordVerifiedAttempt(uid,testId,selected,autoSubmitted,env){
  await patchDoc("users/"+uid,{role:p.role||"student",status:"active",lastCompletedDate:today,streakCount:streak,streakUpdatedAt:now,updatedAt:now},env,profileDoc?.updateTime||null);
  return {attemptId,score,total:qs.length,pct:record.pct,streak,createdAt:now.toISOString()};
 }
-async function recordGeneratedAttempt(uid,generatedId,selected,sources,autoSubmitted,env){
- if(typeof generatedId!=="string"||generatedId.length>120||!Array.isArray(selected)||!Array.isArray(sources)||!sources.length||sources.length!==selected.length||sources.length>500)throw new Error("Generated practice submission is invalid.");
- const cache=new Map(),answers=[],seen=new Set();let score=0;
- for(let i=0;i<sources.length;i++){
-  const src=sources[i]||{},testId=String(src.testId||""),index=Number(src.index);
-  if(!/^[A-Za-z0-9_-]{1,150}$/.test(testId)||!Number.isInteger(index)||index<0)throw new Error("A source question reference is invalid.");
-  const unique=testId+":"+index;if(seen.has(unique))throw new Error("Duplicate source questions are not allowed.");seen.add(unique);
-  if(!cache.has(testId)){const [test,key]=await Promise.all([getDoc("tests/"+testId,env),getDoc("testKeys/"+testId,env)]);if(!test||test.data.published!==true||test.data.secured!==true||!key||!Array.isArray(key.data.answers))throw new Error("A source question is no longer available.");cache.set(testId,{test,key})}
-  const source=cache.get(testId),q=(source.test.data.questions||[])[index],answer=Number(source.key.data.answers[index]),choice=selected[i];
-  if(!q||!Array.isArray(q.options)||q.options.length!==4||!Number.isInteger(answer)||answer<0||answer>3)throw new Error("A source answer key is invalid.");
-  if(!Number.isInteger(choice)||choice< -1||choice>3)throw new Error("An answer choice is invalid.");
-  answers.push(answer);if(choice>=0&&choice===answer)score++;
+function practiceDifficulty(q){
+ const v=String(q.difficulty||q.level||"medium").toLowerCase();
+ if(v.includes("easy")||v==="1")return "easy";
+ if(v.includes("hard")||v==="3")return "hard";
+ return "medium";
+}
+function practiceShuffle(items){
+ const a=items.slice();for(let i=a.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a;
+}
+async function createPracticeSession(uid,body,env){
+ const count=Number(body.count),duration=Math.max(10,Math.min(240,Number(body.duration)||60));
+ const quotas=Array.isArray(body.quotas)?body.quotas:[],difficulty=body.difficulty||{};
+ const diff=["easy","medium","hard"].map(k=>Number(difficulty[k]||0));
+ if(!Number.isInteger(count)||count<1||count>200||!quotas.length||quotas.reduce((n,x)=>n+Number(x.count||0),0)!==count||diff.reduce((a,b)=>a+b,0)!==100)throw new Error("Practice test settings are invalid.");
+ const allowed=["Biology","Chemistry","Physics","English","Logical Reasoning"];
+ if(quotas.some(q=>!allowed.includes(String(q.name))||!Number.isInteger(Number(q.count))||Number(q.count)<0))throw new Error("A subject quota is invalid.");
+ const tests=await listDocs("tests",env,500),pool=[];
+ for(const t of tests){
+  if(t.data.published!==true||t.data.secured!==true)continue;
+  const key=await getDoc("testKeys/"+t.id,env);if(!key||!Array.isArray(key.data.answers)||key.data.answers.length!==(t.data.questions||[]).length)continue;
+  (t.data.questions||[]).forEach((q,index)=>{
+   const answer=Number(key.data.answers[index]);
+   if(!q||!q.question||!Array.isArray(q.options)||q.options.length!==4||!Number.isInteger(answer)||answer<0||answer>3)return;
+   pool.push({testId:t.id,index,subject:String(t.data.subject||"Other"),chapter:String(t.data.chapter||"General"),question:String(q.question),options:q.options.map(String),answer,explanation:String((key.data.explanations||[])[index]||""),difficulty:practiceDifficulty(q)});
+  });
  }
+ const [attempts,legacy]=await Promise.all([listDocs("users/"+uid+"/attempts",env,500),listDocs("users/"+uid+"/results",env,500)]);
+ const seenTests=new Set(attempts.map(x=>String(x.data.testId||"")));
+ const historyDocs=[...attempts,...legacy.filter(x=>!seenTests.has(String(x.data.testId||x.id)))],history={};
+ for(const h of historyDocs){
+  const d=h.data||{};
+  if(d.generated&&Array.isArray(d.generatedSources)&&Array.isArray(d.generatedAnswers)&&Array.isArray(d.selected)){
+   d.generatedSources.forEach((src,i)=>{if(!src||!src.testId||!Number.isInteger(Number(src.index)))return;const k=src.testId+":"+Number(src.index);(history[k]||(history[k]=[])).push({selected:Number(d.selected[i]),answer:Number(d.generatedAnswers[i])})});
+  }else if(d.testId&&Array.isArray(d.selected)){
+   const t=await getDoc("tests/"+d.testId,env),key=await getDoc("testKeys/"+d.testId,env);
+   if(t&&key&&Array.isArray(key.data.answers))d.selected.forEach((selected,index)=>{if(selected<0)return;const k=d.testId+":"+index;(history[k]||(history[k]=[])).push({selected:Number(selected),answer:Number(key.data.answers[index])})});
+  }
+ }
+ const topic={};
+ for(const q of pool){const records=history[q.testId+":"+q.index]||[];q.wasCorrect=records.some(x=>x.selected>=0&&x.selected===x.answer);q.wasMissed=records.some(x=>x.selected>=0&&x.selected!==x.answer);const k=q.subject+"::"+q.chapter;if(!topic[k])topic[k]={attempted:0,correct:0};records.forEach(x=>{if(x.selected>=0){topic[k].attempted++;if(x.selected===x.answer)topic[k].correct++}})}
+ pool.forEach(q=>{const s=topic[q.subject+"::"+q.chapter];q.topicAccuracy=s&&s.attempted?s.correct/s.attempted:null});
+ const chosen=[];
+ for(const quota of quotas){
+  let candidates=pool.filter(q=>q.subject.toLowerCase()===String(quota.name).toLowerCase());
+  if(body.scope==="science")candidates=candidates.filter(q=>["biology","chemistry","physics"].includes(q.subject.toLowerCase()));
+  if(body.scope==="biology"||body.scope==="chemistry"||body.scope==="physics")candidates=candidates.filter(q=>q.subject.toLowerCase()===body.scope);
+  if(body.skipPreviouslyCorrect)candidates=candidates.filter(q=>!q.wasCorrect);
+  candidates=practiceShuffle(candidates).map(q=>({...q,_weight:1+(body.prioritiseMissed&&q.wasMissed?5:0)+(body.prioritiseWeak&&q.topicAccuracy!==null?3*(1-q.topicAccuracy):0)})).sort((a,b)=>b._weight-a._weight);
+  const by={easy:[],medium:[],hard:[]};candidates.forEach(q=>by[q.difficulty].push(q));
+  const desired=diff.map(v=>Math.floor(Number(quota.count)*v/100));let rem=Number(quota.count)-desired.reduce((a,b)=>a+b,0);for(let i=0;i<rem;i++)desired[i%3]++;
+  let picked=[];["easy","medium","hard"].forEach((k,i)=>picked.push(...by[k].slice(0,desired[i])));
+  if(picked.length<Number(quota.count)){const used=new Set(picked.map(q=>q.testId+":"+q.index));picked.push(...candidates.filter(q=>!used.has(q.testId+":"+q.index)).slice(0,Number(quota.count)-picked.length))}
+  if(picked.length<Number(quota.count))throw new Error(quota.name+" has only "+picked.length+" eligible MCQs; "+quota.count+" requested. Publish more secured MCQs or lower this quota.");
+  chosen.push(...picked);
+ }
+ const selected=practiceShuffle(chosen),sessionId=crypto.randomUUID(),answers=selected.map(q=>q.answer),explanations=selected.map(q=>q.explanation),sources=selected.map(q=>({testId:q.testId,index:q.index,subject:q.subject,chapter:q.chapter}));
+ const questions=selected.map(q=>({question:q.question,options:q.options,subject:q.subject,chapter:q.chapter,difficulty:q.difficulty}));
+ const now=new Date(),expiresAt=new Date(now.getTime()+2*60*60*1000);
+ await putDoc("practiceSessions/"+sessionId,{uid,answers,explanations,sources,questions,createdAt:now,expiresAt,used:false},env);
+ return {sessionId,duration,questions,sources,title:"Ijmatics Adaptive Practice Test",subject:"Mixed Subjects",chapter:"Generated practice"};
+}
+async function submitPracticeSession(uid,sessionId,selected,autoSubmitted,env){
+ if(!/^[A-Za-z0-9-]{20,100}$/.test(sessionId)||!Array.isArray(selected))throw new Error("Practice submission is invalid.");
+ const path="practiceSessions/"+sessionId,session=await getDoc(path,env);
+ if(!session||session.data.uid!==uid||session.data.used===true||timestampMs(session.data.expiresAt)<=Date.now())throw new Error("This practice session has expired or was already submitted.");
+ const answers=session.data.answers||[],sources=session.data.sources||[],questions=session.data.questions||[];
+ if(!answers.length||selected.length!==answers.length||sources.length!==answers.length)throw new Error("Submitted answers do not match this practice session.");
+ let score=0;for(let i=0;i<answers.length;i++){const v=selected[i];if(!Number.isInteger(v)||v< -1||v>3)throw new Error("Invalid answer choice.");if(v>=0&&v===Number(answers[i]))score++}
  const access=await ensureStudentAccess(uid,env);if(!access.allowed){const e=new Error("Your account is temporarily restricted for missing the daily study streak.");e.status=403;e.banUntil=access.banUntil;throw e}
  const now=new Date(),today=karachiDate(now),profileDoc=await getDoc("users/"+uid,env),p=profileDoc?.data||{},last=String(p.lastCompletedDate||"");
  let streak=1;if(last===today)streak=Math.max(1,Number(p.streakCount||0));else if(last===shiftDate(today,-1))streak=Number(p.streakCount||0)+1;
- const attemptId=crypto.randomUUID(),record={attemptId,testId:generatedId,testTitle:"Ijmatics Adaptive Practice Test",subject:"Mixed Subjects",chapter:"Generated practice",total:sources.length,selected,score,pct:Math.round(score/sources.length*1000)/10,generated:true,generatedAnswers:answers,generatedSources:sources,autoSubmitted:!!autoSubmitted,createdAt:now,verifiedByServer:true};
+ const attemptId=crypto.randomUUID(),record={attemptId,testId:"generated-"+sessionId,testTitle:"Ijmatics Adaptive Practice Test",subject:"Mixed Subjects",chapter:"Generated practice",total:answers.length,selected,score,pct:Math.round(score/answers.length*1000)/10,generated:true,generatedAnswers:answers,generatedSources:sources,autoSubmitted:!!autoSubmitted,createdAt:now,verifiedByServer:true};
  await putDoc("users/"+uid+"/attempts/"+attemptId,record,env);
  await patchDoc("users/"+uid,{role:p.role||"student",status:"active",lastCompletedDate:today,streakCount:streak,streakUpdatedAt:now,updatedAt:now},env,profileDoc?.updateTime||null);
- return {attemptId,score,total:sources.length,pct:record.pct,streak,createdAt:now.toISOString()};
+ await patchDoc(path,{used:true,submittedAt:now,attemptId},env,session.updateTime);
+ return {attemptId,score,total:answers.length,pct:record.pct,streak,answers,explanations:session.data.explanations||[],createdAt:now.toISOString()};
 }
+
 async function recordChallengeAttempt(uid,challengeId,selected,env){
  if(!/^[A-Za-z0-9_-]{1,150}$/.test(challengeId))throw new Error("Invalid challenge identifier.");
  const [challenge,key]=await Promise.all([getDoc("challenges/"+challengeId,env),getDoc("challengeKeys/"+challengeId,env)]);
@@ -808,7 +865,8 @@ async function studentApi(request,env){
   if(body.action==="status"){const s=await ensureStudentAccess(claims.sub,env);return json({ok:true,allowed:s.allowed,status:s.profile.status||"active",banUntil:s.banUntil||null})}
   if(body.action==="submitTest"){if(!Array.isArray(body.selected))return json({error:"Submitted answers are missing."},400);return json({ok:true,result:await recordVerifiedAttempt(claims.sub,String(body.testId||""),body.selected,!!body.autoSubmitted,env)})}
   if(body.action==="submitChallenge"){if(!Array.isArray(body.selected))return json({error:"Submitted answers are missing."},400);return json({ok:true,result:await recordChallengeAttempt(claims.sub,String(body.challengeId||""),body.selected,env)})}
-  if(body.action==="submitGenerated"){return json({ok:true,result:await recordGeneratedAttempt(claims.sub,String(body.generatedId||""),body.selected,body.sources,!!body.autoSubmitted,env)})}
+  if(body.action==="createPractice"){return json({ok:true,practice:await createPracticeSession(claims.sub,body,env)})}
+  if(body.action==="submitGenerated"){return json({ok:true,result:await submitPracticeSession(claims.sub,String(body.sessionId||""),body.selected,!!body.autoSubmitted,env)})}
   if(body.action==="createShare"){
    const email=String(claims.email||"").toLowerCase();if(!claims.email_verified||email!==String(env.IJMATICS_ADMIN_EMAIL||ADMIN_DEFAULT).toLowerCase())return json({error:"Administrator access required."},403);
    const test=await getDoc("tests/"+String(body.testId||""),env);if(!test||test.data.published!==true||test.data.secured!==true)return json({error:"Only a published secured test can be shared."},400);
