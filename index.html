@@ -949,7 +949,7 @@ async function s2RefreshHomeStats(){
  if(note)note.textContent='Updating your progress…';
  try{
   const uid=signedInUser.uid;
-  const [allRows,challenges]=await Promise.all([s2MyScored(),db.collection('users').doc(uid).collection('challengeResults').get().catch(()=>({docs:[]}))]);
+  const [allRows,challenges,userProfile]=await Promise.all([s2MyScored(),db.collection('users').doc(uid).collection('challengeResults').get().catch(()=>({docs:[]})),db.collection('users').doc(uid).get().catch(()=>null)]);
   const rows=allRows||[],challengeRows=(challenges.docs||[]).map(doc=>doc.data()).filter(x=>typeof x.score==='number').map(x=>({...x,testTitle:'Daily challenge'}));
   const combined=[...rows,...challengeRows],scored=combined.filter(x=>typeof x.score==='number'&&Number.isFinite(x.score)&&Number(x.total)>0);
   const total=scored.reduce((n,x)=>n+Number(x.total),0),correct=scored.reduce((n,x)=>n+Number(x.score),0);
@@ -960,7 +960,8 @@ async function s2RefreshHomeStats(){
   (challenges.docs||[]).forEach(doc=>{const x=doc.data(),d=asDate(x.createdAt)||(x.date?new Date(x.date+'T12:00:00'):null);if(d&&!isNaN(d))days.add(keyDate(d))});
   let run=0;const cursor=new Date();cursor.setHours(12,0,0,0);if(!days.has(keyDate(cursor)))cursor.setDate(cursor.getDate()-1);
   while(days.has(keyDate(cursor))&&run<366){run++;cursor.setDate(cursor.getDate()-1)}
-  if(streak)streak.textContent=String(run);
+  const trustedStreak=userProfile&&userProfile.exists?Number(userProfile.data().streakCount||0):run;
+  if(streak)streak.textContent=String(trustedStreak);
   if(note)note.textContent=combined.length+' completed test attempt(s) · '+scored.length+' scored · '+days.size+' active day(s).';
  }catch(e){console.error('Home stats:',e);if(note)note.textContent='Progress could not load. Check your connection and Firestore permissions.'}
 }
