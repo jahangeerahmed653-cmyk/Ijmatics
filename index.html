@@ -131,6 +131,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
 #s2-panel .s1-row .btn,#s2-panel .btn{font-size:12px}
 .s1-rev{word-break:break-word}
 </style>
+<style>.omr-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.omr-preview-grid img{width:100%;max-height:260px;object-fit:contain;border:1px solid var(--border);border-radius:8px;background:#f6f8f8}.omr-actions{display:flex;gap:10px;flex-wrap:wrap}.omr-answer-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:7px}.omr-answer{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px;border:1px solid var(--border);border-radius:7px;font-size:12px}.omr-answer select{max-width:72px;padding:5px;border:1px solid var(--border);border-radius:5px;background:var(--white)}.omr-answer.uncertain{border-color:#d99b32;background:#fff8e9}@media(max-width:600px){.omr-preview-grid{grid-template-columns:1fr}.omr-actions .btn{flex:1}}</style>
 </head>
 <body>
 <div id="login-page">
@@ -164,6 +165,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
     <li data-page="mdcat-tutor" onclick="showPage('mdcat-tutor')"><i class="fa-solid fa-brain"></i> MDCAT AI Tutor</li>
     <li data-page="guidance" onclick="showPage('guidance')"><i class="fa-solid fa-book-open"></i> Guidance Section</li>
     <li data-page="tests" onclick="showPage('tests')"><i class="fa-solid fa-clipboard-list"></i> Evaluation Corner</li>
+    <li data-page="omr" onclick="showPage('omr')"><i class="fa-solid fa-qrcode"></i> OMR Scanner</li>
     <li data-page="live" onclick="showPage('live')"><i class="fa-solid fa-play-circle"></i> Live Classes</li>
     <li data-page="past-papers" onclick="showPage('past-papers')"><i class="fa-solid fa-file-lines"></i> Past Paper Marathons</li>
     <li data-page="performance" onclick="showPage('performance')"><i class="fa-solid fa-chart-line"></i> My Performance</li>
@@ -346,6 +348,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
 <div id="s2-ask-form" class="card hidden"><div class="form-group"><label>Subject</label><select id="s2-new-subject" class="field s2-subj"></select></div><div class="form-group"><label>Chapter</label><select id="s2-new-chapter" class="field"></select></div><div class="form-group"><label>Title</label><input id="s2-new-title" class="field" maxlength="150"></div><div class="form-group"><label>Your question</label><textarea id="s2-new-body" class="field" rows="4" maxlength="3000"></textarea></div><button class="btn" onclick="s2PostQuestion()">Post question</button></div>
 <div id="s2-comm-list"></div></div><div id="s2-comm-thread" class="hidden"></div></section>
 <section id="page-teacher" class="content page"><h1 class="title">Teacher Tools</h1><p class="subtitle">Add and manage notes, PDFs, worksheets, past papers and lectures.</p><div id="s2-teacher-panel"></div></section>
+<section id="page-omr" class="content page"><h1 class="title">OMR Answer Sheet Scanner</h1><p class="subtitle">Upload a filled Ijmatics sheet, review detected answers and export your answer record.</p><div class="notice">Use the matching Ijmatics printable sheet. Bubble detection is assisted and must be checked before grading.</div><div class="card"><div class="form-group"><label>Test name</label><input id="omr-test-name" class="field" maxlength="120" placeholder="e.g. Biology Chapter Test"></div><div class="form-group"><label>Sheet layout</label><select id="omr-layout" class="field"><option value="100">Standard · 100 questions</option><option value="180">Compact · 180 questions</option></select></div><div class="form-group"><label>Page 1 photo (required)</label><input id="omr-page1" class="field" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></div><div class="form-group"><label>Page 2 photo (optional)</label><input id="omr-page2" class="field" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></div><div id="omr-previews" class="omr-preview-grid"></div><div class="omr-actions"><button class="btn" id="omr-print-template" type="button"><i class="fa-solid fa-print"></i> Print blank sheet</button><button class="btn" id="omr-scan" type="button">Scan &amp; Read Bubbles</button></div><p id="omr-status" role="status" class="subtitle" style="margin:12px 0 0"></p></div><div id="omr-review" class="card hidden"><h2 style="font-size:17px;margin-bottom:8px">Detected answers — verify before grading</h2><p id="omr-summary" class="subtitle"></p><div id="omr-answer-grid" class="omr-answer-grid"></div><div class="omr-actions"><button class="btn" id="omr-export" type="button">Export answer key</button><button class="btn btn-secondary" id="omr-clear" type="button">Clear scan</button></div></div></section>
 </main>
 </div>
 
@@ -1587,5 +1590,6 @@ if ("serviceWorker" in navigator) {
   <script src="/pwa-register.js"></script>
   <script src="/ai-assistant.js?v=1"></script>
   <script src="/mdcat-ai-tutor.js?v=1"></script>
+<script src="/omr-diagnostics.js?v=1"></script>
 </body>
 </html>
