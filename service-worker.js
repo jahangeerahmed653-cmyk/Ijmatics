@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "ijmatics-v1";
+const CACHE_NAME = "ijmatics-v2";
 
 const APP_FILES = [
   "/",
