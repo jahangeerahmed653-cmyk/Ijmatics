@@ -32,17 +32,31 @@ async function loadPool(){
  }
  pool=out;
  history={};
- try{const rs=await db.collection('users').doc(signedInUser.uid).collection('results').get();rs.docs.forEach(d=>history[d.id]=d.data());}catch(e){console.warn('Practice history could not be loaded.',e);}
+ try{
+   const rs=await db.collection('users').doc(signedInUser.uid).collection('results').get();
+   rs.docs.forEach(d=>{
+     const h=d.data();
+     if(h.generated&&Array.isArray(h.generatedSources)&&Array.isArray(h.generatedAnswers)&&Array.isArray(h.selected)){
+       h.generatedSources.forEach((src,i)=>{
+         if(!src||!src.testId||!Number.isInteger(Number(src.index)))return;
+         const k=src.testId+':'+Number(src.index);
+         (history[k]||(history[k]=[])).push({selected:Number(h.selected[i]),answer:Number(h.generatedAnswers[i])});
+       });
+     }else if(Array.isArray(h.selected)){
+       history[d.id]=h;
+     }
+   });
+ }catch(e){console.warn('Practice history could not be loaded.',e);}
  const weak={};
  for(const q of pool){
+   const records=(history[q.id+':'+q.index]||[]);
    const h=history[q.id];
-   if(!h||!Array.isArray(h.selected))continue;
-   const wasAnswered=Number.isInteger(Number(h.selected[q.index]))&&Number(h.selected[q.index])>=0;
-   q.wasCorrect=wasAnswered&&Number(h.selected[q.index])===Number(q.answer);
-   q.wasMissed=wasAnswered&&!q.wasCorrect;
+   if(h&&Array.isArray(h.selected)&&Number(h.selected[q.index])>=0)records.push({selected:Number(h.selected[q.index]),answer:Number(q.answer)});
+   q.wasCorrect=records.some(x=>x.selected>=0&&x.selected===x.answer);
+   q.wasMissed=records.some(x=>x.selected>=0&&x.selected!==x.answer);
    const topic=q.subject+'::'+q.chapter;
    if(!weak[topic])weak[topic]={attempted:0,correct:0};
-   if(wasAnswered){weak[topic].attempted++;if(q.wasCorrect)weak[topic].correct++;}
+   records.forEach(x=>{if(x.selected>=0){weak[topic].attempted++;if(x.selected===x.answer)weak[topic].correct++;}});
  }
  pool.forEach(q=>{const stat=weak[q.subject+'::'+q.chapter];q.topicAccuracy=stat&&stat.attempted?stat.correct/stat.attempted:null;});
  return out;
@@ -78,7 +92,7 @@ async function generate(){
   const key={answers:questions.map(q=>q.answer),explanations:questions.map(q=>q.explanation)};
   if(typeof window.s1Open!=='function')throw new Error('The existing test runner is not available on this page.');
   say('Generated '+count+' questions. Opening your practice test…');
-  window.s1Open({mode:'preview',test,index:0,previewKey:key});
+  window.s1Open({mode:'generated',test,index:0,previewKey:key,sourceQuestions:questions.map(q=>({testId:q.id,index:q.index,subject:q.subject,chapter:q.chapter}))});
  }catch(e){console.error(e);say(e.message||'Could not generate practice test.');}
  finally{button.disabled=false;}
 }
