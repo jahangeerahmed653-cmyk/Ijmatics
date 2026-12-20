@@ -947,17 +947,18 @@ async function s2RefreshHomeStats(){
  try{
   const uid=signedInUser.uid;
   const [allRows,challenges]=await Promise.all([s2MyScored(),db.collection('users').doc(uid).collection('challengeResults').get().catch(()=>({docs:[]}))]);
-  const rows=allRows||[],scored=rows.filter(x=>typeof x.score==='number'&&Number.isFinite(x.score)&&Number(x.total)>0);
+  const rows=allRows||[],challengeRows=(challenges.docs||[]).map(doc=>doc.data()).filter(x=>typeof x.score==='number').map(x=>({...x,testTitle:'Daily challenge'}));
+  const combined=[...rows,...challengeRows],scored=combined.filter(x=>typeof x.score==='number'&&Number.isFinite(x.score)&&Number(x.total)>0);
   const total=scored.reduce((n,x)=>n+Number(x.total),0),correct=scored.reduce((n,x)=>n+Number(x.score),0);
-  attempts.textContent=String(rows.length);accuracy.textContent=total?Math.round(correct/total*100)+'%':'0%';
+  attempts.textContent=String(combined.length);accuracy.textContent=total?Math.round(correct/total*100)+'%':'0%';
   const days=new Set(),keyDate=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   const asDate=v=>{try{const d=v&&v.toDate?v.toDate():new Date(v);return isNaN(d)?null:d}catch(e){return null}};
-  rows.forEach(x=>{const d=asDate(x.createdAt);if(d)days.add(keyDate(d))});
+  combined.forEach(x=>{const d=asDate(x.createdAt);if(d)days.add(keyDate(d))});
   (challenges.docs||[]).forEach(doc=>{const x=doc.data(),d=asDate(x.createdAt)||(x.date?new Date(x.date+'T12:00:00'):null);if(d&&!isNaN(d))days.add(keyDate(d))});
   let run=0;const cursor=new Date();cursor.setHours(12,0,0,0);if(!days.has(keyDate(cursor)))cursor.setDate(cursor.getDate()-1);
   while(days.has(keyDate(cursor))&&run<366){run++;cursor.setDate(cursor.getDate()-1)}
   if(streak)streak.textContent=String(run);
-  if(note)note.textContent=rows.length+' test attempt(s) · '+scored.length+' scored · '+days.size+' active day(s).';
+  if(note)note.textContent=combined.length+' completed test attempt(s) · '+scored.length+' scored · '+days.size+' active day(s).';
  }catch(e){console.error('Home stats:',e);if(note)note.textContent='Progress could not load. Check your connection and Firestore permissions.'}
 }
 const S2_SESSION_KEY='ijmatics_last_activity_v1',S2_SESSION_LIMIT=24*60*60*1000;
@@ -1261,12 +1262,12 @@ s1Submit=async function(auto){
  if(!auto){const un=r.selected.filter(x=>x<0).length;if(!confirm(un?('You have '+un+' unanswered question(s). Submit anyway?'):'Submit your answers now?'))return}
  r.submitting=true;clearInterval(s1Timer);const t=r.test;
  try{
-  const res={challengeId:t.id,selected:r.selected,total:t.questions.length,date:t.chapter,createdAt:s1Ts()};
-  await db.collection('users').doc(signedInUser.uid).collection('challengeResults').doc(t.id).set(res);
-  r.key=await s2ChalKey(t.id);
-  if(r.key){try{await s2WriteScore(t.id,res,r.key)}catch(e){console.warn('Score will be recorded next time you open Challenges',e)}}
-  r.phase='review';s1Render();
- }catch(e){console.error(e);r.submitting=false;toast('Could not save. Check your connection and try again.');r.phase='run';r.deadline=Math.max(r.deadline,Date.now()+60000);s1Timer=setInterval(s1Tick,500);s1Render()}
+  const idToken=await signedInUser.getIdToken(),response=await fetch('https://ijmatics-email-scheduler.jahangeerahmedu.workers.dev/api/student',{method:'POST',headers:{'Authorization':'Bearer '+idToken,'Content-Type':'application/json'},body:JSON.stringify({action:'submitChallenge',challengeId:t.id,selected:r.selected})});
+  const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||'Server could not verify this challenge.');
+  const res={challengeId:t.id,selected:r.selected,total:t.questions.length,date:t.chapter,score:payload.result.score,createdAt:s1Ts()};
+  r.key=await s2ChalKey(t.id);if(r.key){try{await s2WriteScore(t.id,res,r.key)}catch(e){console.warn('Leaderboard score will refresh later.',e)}}
+  if(typeof s2RefreshHomeStats==='function')await s2RefreshHomeStats();r.phase='review';s1Render();
+ }catch(e){console.error(e);r.submitting=false;toast(e.message||'Could not save. Check your connection and try again.');r.phase='run';r.deadline=Math.max(r.deadline,Date.now()+60000);s1Timer=setInterval(s1Tick,500);s1Render()}
 };
 const s2CloseOrig=s1Close;
 s1Close=function(silent){const r=s1Runner;s2CloseOrig(silent);if(!silent&&r&&r.mode==='challenge')s2LoadChallenges()};
