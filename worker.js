@@ -807,7 +807,7 @@ async function publicTestApiPost(request,env){
  let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
  const token=String(b.token||""),selected=b.selected;if(!/^[A-Za-z0-9_-]{20,100}$/.test(token)||!Array.isArray(selected))return json({error:"Invalid submission."},400);
  try{
-  const share=await getDoc("publicTestShares/"+token,env);if(!share||share.data.active!==true||timestampMs(share.data.expiresAt)<=Date.now())return json({error:"This test link expired or was disabled."},404);
+  const share=await getDoc("publicTestShares/"+token,env);if(!share||share.data.active!==true||(share.data.expiresAt&&timestampMs(share.data.expiresAt)<=Date.now()))return json({error:"This test link expired or was disabled."},404);
   const test=await getDoc("tests/"+share.data.testId,env),key=await getDoc("testKeys/"+share.data.testId,env);if(!test||!key)return json({error:"Test unavailable."},404);
   const qs=test.data.questions||[],answers=key.data.answers||[];if(!qs.length||qs.length!==answers.length||selected.length!==qs.length||qs.length>200)return json({error:"Answer count does not match."},400);
   let score=0;for(let i=0;i<qs.length;i++){const v=selected[i];if(!Number.isInteger(v)||v< -1||v>=(qs[i].options||[]).length)return json({error:"Invalid answer choice."},400);if(v>=0&&v===Number(answers[i]))score++}
