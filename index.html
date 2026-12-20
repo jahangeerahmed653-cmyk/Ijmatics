@@ -1572,16 +1572,16 @@ function ijmParse(input){
  for(let raw of lines){
   let line=norm(raw); if(!line)continue;
   // Split inline choices (A-D) as well as choices on separate lines.
-  const marks=[...line.matchAll(/(?:^|\\s)(?:\\(?([A-D])[).:]|\\[([A-D])\\]|Option\\s*([A-D])\\s*[:.)-])\\s*/gi)];
+  const marks=[...line.matchAll(/(?:^|\s)(?:\(?([A-D])[).:]|\[([A-D])\]|Option\s*([A-D])\s*[:.)-])\s*/gi)];
   if(marks.length){
    const first=marks[0].index+(line[marks[0].index]===' '?1:0);
    const before=line.slice(0,first).trim();
-   if(before && !c.seenOptions && !/^(?:answer|ans|key|difficulty|topic|explanation)\\b/i.test(before))c.question.push(before);
+   if(before && !c.seenOptions && !/^(?:answer|ans|key|difficulty|topic|explanation)\b/i.test(before))c.question.push(before);
    for(let j=0;j<marks.length;j++){
     const mark=marks[j], idx='ABCD'.indexOf((mark[1]||mark[2]||mark[3]).toUpperCase());
     const start=mark.index+mark[0].length;
     const end=j+1<marks.length?marks[j+1].index:line.length;
-    const value=norm(line.slice(start,end).replace(/[;|]+\\s*$/,''));
+    const value=norm(line.slice(start,end).replace(/[;|]+\s*$/,''));
     if(idx>=0&&value){if(!c.options[idx]){c.options[idx]=value;c.seenOptions++}else c.options[idx]+=' '+value;}
    }
    c.mode='options';continue;
