@@ -1,0 +1,467 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email == 'jahangeerahmedu@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+    function isTeacher() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.role == 'teacher'
+        && (!('status' in get(userPath(request.auth.uid)).data)
+            || get(userPath(request.auth.uid)).data.status != 'suspended');
+    }
+    function isStaff() { return isAdmin() || isTeacher(); }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function validPrimaryWorkspace(data) {
+      return data is map
+        && data.keys().hasOnly(['tasks','periods','attendance','readingNote','points','academicProfile','grades','revision','research','career','schemaVersion','updatedAt'])
+        && data.size() <= 12;
+    }
+    function testPath(testId) {
+      return /databases/$(database)/documents/tests/$(testId);
+    }
+    function testKeyPath(testId) {
+      return /databases/$(database)/documents/testKeys/$(testId);
+    }
+    function resultPath(uid, testId) {
+      return /databases/$(database)/documents/users/$(uid)/results/$(testId);
+    }
+    function hasSubmittedTest(testId) {
+      return signedIn() && exists(resultPath(request.auth.uid, testId));
+    }
+    function mayReadTestKey(testId) {
+      return isAdmin() || (
+        hasSubmittedTest(testId)
+        && exists(testPath(testId))
+        && get(testPath(testId)).data.secured == true
+        && (get(testPath(testId)).data.release == 'immediate'
+            || get(testPath(testId)).data.answersReleased == true)
+      );
+    }
+    function challengePath(challengeId) {
+      return /databases/$(database)/documents/challenges/$(challengeId);
+    }
+    function challengeKeyPath(challengeId) {
+      return /databases/$(database)/documents/challengeKeys/$(challengeId);
+    }
+    function challengeResultPath(uid, challengeId) {
+      return /databases/$(database)/documents/users/$(uid)/challengeResults/$(challengeId);
+    }
+    function hasSubmittedChallenge(challengeId) {
+      return signedIn() && exists(challengeResultPath(request.auth.uid, challengeId));
+    }
+    function scoreAt(selected, answers, index) {
+      return selected.size() > index && answers.size() > index
+        && selected[index] == answers[index] ? 1 : 0;
+    }
+    function verifiedChallengeScore(uid, challengeId) {
+      let selected = get(challengeResultPath(uid, challengeId)).data.selected;
+      let answers = get(challengeKeyPath(challengeId)).data.answers;
+      return scoreAt(selected, answers, 0) + scoreAt(selected, answers, 1)
+        + scoreAt(selected, answers, 2) + scoreAt(selected, answers, 3)
+        + scoreAt(selected, answers, 4) + scoreAt(selected, answers, 5)
+        + scoreAt(selected, answers, 6) + scoreAt(selected, answers, 7)
+        + scoreAt(selected, answers, 8) + scoreAt(selected, answers, 9);
+    }
+    function validResourceOwner() {
+      return signedIn() && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2
+        && request.resource.data.title.size() <= 180;
+    }
+
+    match /notices/{noticeId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.published == true && resource.data.publishAt <= request.time);
+      allow create, update, delete: if isAdmin();
+    }
+    match /materials/{materialId} {
+      allow get, list: if isAdmin() || isTeacher() || (signedIn() && resource.data.published == true);
+      allow create: if isAdmin() || (isTeacher() && validResourceOwner());
+      allow update: if isAdmin() || (isTeacher() && resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2
+        && request.resource.data.title.size() <= 180);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.createdBy == request.auth.uid);
+    }
+    match /subjects/{subjectId} {
+      allow get, list: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+    match /chapters/{chapterId} {
+      allow get, list: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+    match /tests/{testId} {
+      allow list: if isAdmin() || (signedIn() && resource.data.published == true && resource.data.secured == true);
+      allow get: if isAdmin() || (signedIn() && resource.data.secured == true
+        && (resource.data.published == true || hasSubmittedTest(testId)));
+      allow create, update, delete: if isAdmin();
+    }
+    match /testReferences/{testId} {
+      allow get: if isAdmin() || (hasSubmittedTest(testId) && exists(testPath(testId))
+        && get(testPath(testId)).data.secured == true);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    match /testKeys/{testId} {
+      allow get: if mayReadTestKey(testId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    match /pastPapers/{paperId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.published == true);
+      allow create, update, delete: if isAdmin();
+    }
+    match /guidance/{guidanceId} {
+      allow get, list: if isAdmin() || isTeacher() || (signedIn() && resource.data.published == true);
+      allow create, update, delete: if isAdmin();
+    }
+    match /videos/{videoId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.published == true);
+      allow create, update, delete: if isAdmin();
+    }
+    match /guidanceVideos/{videoId} {
+      allow get, list: if isAdmin() || isTeacher() || (signedIn() && resource.data.published == true);
+      allow create, update, delete: if isAdmin();
+    }
+    match /liveClasses/{classId} {
+      allow get, list: if isAdmin()
+        || (isTeacher() && resource.data.createdBy == request.auth.uid)
+        || (signedIn() && resource.data.published == true);
+      allow create: if isAdmin() || (isTeacher() && validResourceOwner());
+      allow update: if isAdmin() || (isTeacher() && resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdBy == request.auth.uid);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.createdBy == request.auth.uid);
+      match /pollResponses/{studentUid} {
+        function parentClass() {
+          return get(/databases/$(database)/documents/liveClasses/$(classId));
+        }
+        allow get: if signedIn() && (request.auth.uid == studentUid || isAdmin()
+          || (isTeacher() && parentClass().data.createdBy == request.auth.uid));
+        allow list: if isAdmin() || (isTeacher() && parentClass().data.createdBy == request.auth.uid);
+        allow create: if signedIn() && request.auth.uid == studentUid
+          && parentClass().data.published == true
+          && parentClass().data.poll.active == true
+          && request.resource.data.keys().hasOnly(['uid','option','createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.option is string
+          && parentClass().data.poll.options.hasAny([request.resource.data.option])
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if isAdmin() || (isTeacher() && parentClass().data.createdBy == request.auth.uid);
+      }
+    }
+    match /marathonItems/{itemId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.published == true);
+      allow create, update, delete: if isAdmin();
+    }
+    match /flpGroups/{groupId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.published == true);
+      allow create, update, delete: if isAdmin();
+    }
+    match /flpItems/{itemId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.published == true);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isAdmin() || isOwner(userId);
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'student'
+        && request.resource.data.status == 'active'
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.keys().hasOnly(['email','displayName','publicName','photoURL','createdAt','updatedAt','role','status']);
+      allow update: if isAdmin() || (isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['publicName','displayName','photoURL','updatedAt','studentId','primaryWorkspace'])
+        && (!('studentId' in request.resource.data)
+            || (request.resource.data.studentId is string
+                && request.resource.data.studentId.matches('^Student[0-9]{5}$')))
+        && (!('primaryWorkspace' in request.resource.data)
+            || validPrimaryWorkspace(request.resource.data.primaryWorkspace)));
+      allow delete: if isAdmin() || (isOwner(userId)
+        && (!('role' in resource.data) || resource.data.role == 'student'));
+
+      match /results/{resultId} {
+        allow get, list: if isAdmin() || isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.testId == resultId
+          && request.resource.data.testId is string
+          && exists(testPath(resultId))
+          && get(testPath(resultId)).data.published == true
+          && get(testPath(resultId)).data.secured == true
+          && request.resource.data.total is int
+          && request.resource.data.total >= 1 && request.resource.data.total <= 500
+          && request.resource.data.total == get(testPath(resultId)).data.questions.size()
+          && request.resource.data.selected is list
+          && request.resource.data.selected.size() == request.resource.data.total
+          && request.resource.data.autoSubmitted is bool
+          && request.resource.data.keys().hasAll(['testId','testTitle','subject','chapter','total','selected','autoSubmitted','createdAt'])
+          && request.resource.data.keys().hasOnly(['testId','testTitle','subject','chapter','total','selected','autoSubmitted','createdAt']);
+        allow update: if isAdmin();
+        allow delete: if isAdmin() || isOwner(userId);
+      }
+      match /attempts/{attemptId} {
+        allow get, list: if isAdmin() || isOwner(userId);
+        allow create, update, delete: if isAdmin();
+      }
+      match /challengeResults/{challengeId} {
+        allow get, list: if isAdmin() || isOwner(userId);
+        allow create: if isOwner(userId)
+          && exists(challengePath(challengeId))
+          && get(challengePath(challengeId)).data.published == true
+          && request.resource.data.challengeId == challengeId
+          && request.resource.data.total is int
+          && request.resource.data.total >= 1 && request.resource.data.total <= 10
+          && request.resource.data.total == get(challengePath(challengeId)).data.questions.size()
+          && request.resource.data.selected is list
+          && request.resource.data.selected.size() == request.resource.data.total
+          && request.resource.data.date == get(challengePath(challengeId)).data.date
+          && request.resource.data.keys().hasAll(['challengeId','selected','total','date','createdAt'])
+          && request.resource.data.keys().hasOnly(['challengeId','selected','total','date','createdAt']);
+        allow update: if isAdmin();
+        allow delete: if isAdmin() || isOwner(userId);
+      }
+      match /studyTasks/{taskId} {
+        allow get, list: if isAdmin() || isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.done is bool
+          && request.resource.data.keys().hasOnly(['title','done','createdAt']);
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','done','updatedAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.done is bool;
+        allow delete: if isAdmin() || isOwner(userId);
+      }
+      match /practiceSessions/{sessionId} {
+        allow get, list: if isAdmin() || isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.answered is int
+          && request.resource.data.total is int
+          && request.resource.data.answered >= 0
+          && request.resource.data.total >= 1
+          && request.resource.data.answered <= request.resource.data.total
+          && request.resource.data.total <= 500
+          && request.resource.data.mode == 'focused'
+          && request.resource.data.keys().hasOnly(['answered','total','createdAt','mode']);
+        allow update: if isAdmin();
+        allow delete: if isAdmin() || isOwner(userId);
+      }
+      match /learning/{itemId} {
+        allow get, list: if isAdmin() || isOwner(userId);
+        allow create, update: if isOwner(userId) && itemId == 'goals'
+          && request.resource.data.target is int && request.resource.data.done is int
+          && request.resource.data.target >= 1 && request.resource.data.target <= 50
+          && request.resource.data.done >= 0 && request.resource.data.done <= request.resource.data.target
+          && request.resource.data.keys().hasOnly(['target','done','updatedAt']);
+        allow delete: if isAdmin() || isOwner(userId);
+      }
+    }
+
+    match /discussions/{discussionId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorName == get(userPath(request.auth.uid)).data.publicName
+        && request.resource.data.authorRole == (isAdmin() ? 'admin' : (isTeacher() ? 'teacher' : 'student'))
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 150
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 3 && request.resource.data.body.size() <= 3000;
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (signedIn() && resource.data.authorUid == request.auth.uid);
+      match /replies/{replyId} {
+        allow get, list: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorName == get(userPath(request.auth.uid)).data.publicName
+          && request.resource.data.authorRole == (isAdmin() ? 'admin' : (isTeacher() ? 'teacher' : 'student'))
+          && request.resource.data.body is string
+          && request.resource.data.body.size() >= 2 && request.resource.data.body.size() <= 2000;
+        allow update: if isAdmin();
+        allow delete: if isAdmin() || (signedIn() && resource.data.authorUid == request.auth.uid);
+      }
+    }
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 1 && request.resource.data.reason.size() <= 300;
+      allow get, list: if isAdmin() || (signedIn() && resource.data.reporterUid == request.auth.uid);
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (signedIn() && resource.data.reporterUid == request.auth.uid);
+    }
+    match /curriculum/{configId} {
+      allow get, list: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+    match /studentDoubts/{doubtId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 120
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 3 && request.resource.data.body.size() <= 2500
+        && request.resource.data.status == 'open';
+      allow update: if isAdmin() || isTeacher();
+      allow delete: if isAdmin() || (signedIn() && resource.data.authorUid == request.auth.uid);
+    }
+    match /studyGroupPosts/{postId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 70
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 2 && request.resource.data.body.size() <= 1200;
+      allow update: if isAdmin() || (signedIn() && resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorUid == request.auth.uid);
+      allow delete: if isAdmin() || (signedIn() && resource.data.authorUid == request.auth.uid);
+    }
+    match /teacherDrafts/{draftId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.authorUid == request.auth.uid);
+      allow create: if isTeacher()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 120
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 10000
+        && request.resource.data.status == 'draft';
+      allow update: if isAdmin() || (isTeacher() && resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorUid == request.auth.uid);
+      allow delete: if isAdmin() || (signedIn() && resource.data.authorUid == request.auth.uid);
+    }
+    match /challenges/{challengeId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.published == true);
+      allow create, update, delete: if isAdmin();
+    }
+    match /challengeKeys/{challengeId} {
+      allow get: if isAdmin() || hasSubmittedChallenge(challengeId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    match /challengeScores/{scoreId} {
+      allow get, list: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && scoreId == request.resource.data.challengeId + '_' + request.auth.uid
+        && request.resource.data.challengeId is string
+        && exists(challengePath(request.resource.data.challengeId))
+        && get(challengePath(request.resource.data.challengeId)).data.published == true
+        && exists(challengeResultPath(request.auth.uid, request.resource.data.challengeId))
+        && exists(challengeKeyPath(request.resource.data.challengeId))
+        && request.resource.data.score is int && request.resource.data.total is int
+        && request.resource.data.score == verifiedChallengeScore(request.auth.uid, request.resource.data.challengeId)
+        && request.resource.data.total == get(challengePath(request.resource.data.challengeId)).data.questions.size()
+        && request.resource.data.total >= 1 && request.resource.data.total <= 10
+        && request.resource.data.date == get(challengePath(request.resource.data.challengeId)).data.date
+        && request.resource.data.weekId == get(challengePath(request.resource.data.challengeId)).data.weekId
+        && request.resource.data.publicName == get(userPath(request.auth.uid)).data.publicName
+        && request.resource.data.keys().hasAll(['uid','publicName','challengeId','type','date','weekId','score','total','createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','publicName','challengeId','type','date','weekId','score','total','createdAt']);
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    match /batchMessages/{messageId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid','name','text','createdAt','hiddenFor'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 1
+        && request.resource.data.text.size() <= 2000
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.hiddenFor is list
+        && request.resource.data.hiddenFor.size() == 0;
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hiddenFor'])
+        && request.resource.data.hiddenFor is list
+        && request.resource.data.hiddenFor.hasAll(resource.data.hiddenFor)
+        && request.resource.data.hiddenFor.hasAny([request.auth.uid])
+        && request.resource.data.hiddenFor.size() <= resource.data.hiddenFor.size() + 1;
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    match /staffConversations/{conversationId} {
+      allow get, list: if isAdmin() || (signedIn()
+        && (resource.data.staffUid == request.auth.uid || resource.data.studentUid == request.auth.uid));
+      allow create: if isStaff()
+        && request.resource.data.staffUid == request.auth.uid
+        && request.resource.data.studentUid is string
+        && request.resource.data.studentUid != request.auth.uid
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
+        && request.resource.data.participants.hasAll([request.auth.uid, request.resource.data.studentUid])
+        && request.resource.data.keys().hasOnly(['staffUid','studentUid','studentName','staffName','participants','createdAt','updatedAt','lastMessage']);
+      allow update: if isAdmin() || (signedIn()
+        && (resource.data.staffUid == request.auth.uid || resource.data.studentUid == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage','updatedAt'])
+        && request.resource.data.lastMessage is string
+        && request.resource.data.lastMessage.size() <= 120);
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        function parentConversation() {
+          return get(/databases/$(database)/documents/staffConversations/$(conversationId));
+        }
+        function isParticipant() {
+          return signedIn() && (isAdmin()
+            || parentConversation().data.staffUid == request.auth.uid
+            || parentConversation().data.studentUid == request.auth.uid);
+        }
+        allow get, list: if isParticipant();
+        allow create: if isParticipant()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.hiddenFor is list
+          && request.resource.data.hiddenFor.size() == 0
+          && request.resource.data.keys().hasOnly(['uid','senderName','text','createdAt','hiddenFor']);
+        allow update: if isParticipant()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hiddenFor'])
+          && request.resource.data.hiddenFor is list
+          && request.resource.data.hiddenFor.hasAll(resource.data.hiddenFor)
+          && request.resource.data.hiddenFor.hasAny([request.auth.uid])
+          && request.resource.data.hiddenFor.size() <= resource.data.hiddenFor.size() + 1;
+        allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      }
+    }
+
+    match /publicTestShares/{shareToken} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    match /publicTestAttempts/{attemptId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    match /system/{systemDoc} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
