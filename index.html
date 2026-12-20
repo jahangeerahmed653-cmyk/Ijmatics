@@ -959,6 +959,16 @@ let s2SessionTimer=null;
 function s2StartSession(){s2TouchSession();if(s2SessionTimer)clearInterval(s2SessionTimer);s2SessionTimer=setInterval(async()=>{if(signedInUser&&s2SessionExpired()){clearInterval(s2SessionTimer);s2SessionTimer=null;try{await auth.signOut()}catch(e){}signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');toast('Your 24-hour session expired. Please sign in again.')}},60000)}
 ['click','keydown','touchstart','scroll'].forEach(ev=>document.addEventListener(ev,()=>{if(signedInUser)s2TouchSession()},{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&signedInUser){if(s2SessionExpired()){auth.signOut().catch(()=>{});signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');toast('Your 24-hour session expired. Please sign in again.')}else s2TouchSession()}});
+auth.onAuthStateChanged(async user=>{
+ if(!user||!document.getElementById('app-page').classList.contains('hidden'))return;
+ if(s2SessionExpired()){try{await auth.signOut()}catch(e){}signedInUser=null;return}
+ signedInUser=user;currentUser=(user.email||'Student').split('@')[0];
+ document.getElementById('login-page').classList.add('hidden');document.getElementById('app-page').classList.remove('hidden');
+ document.getElementById('profile-name').value=currentUser;
+ const isAdmin=user.emailVerified===true&&(user.email||'').toLowerCase()===ADMIN_EMAIL;
+ document.getElementById('admin-nav-label').style.display=isAdmin?'block':'none';document.getElementById('admin-nav-item').style.display=isAdmin?'flex':'none';
+ showPage('notice');loadPublicNotices();await s2AfterLogin();toast(isAdmin?'Welcome back, administrator.':'Welcome back to Ijmatics!');
+});
 async function s2AfterLogin(){
  if(s2SessionExpired()){try{await auth.signOut()}catch(e){}signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');toast('Your 24-hour session expired. Please sign in again.');return}
  s2StartSession();
