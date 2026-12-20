@@ -984,8 +984,8 @@ auth.onAuthStateChanged(async user=>{
 async function s2AfterLogin(){
  if(s2SessionExpired()){try{await auth.signOut()}catch(e){}signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');toast('Your 24-hour session expired. Please sign in again.');return}
  s2StartSession();
- try{await s2.profP}catch(e){}
  try{const idToken=await signedInUser.getIdToken(),res=await fetch('https://ijmatics-email-scheduler.jahangeerahmedu.workers.dev/api/student',{method:'POST',headers:{'Authorization':'Bearer '+idToken,'Content-Type':'application/json'},body:JSON.stringify({action:'status'})}),state=await res.json();if(res.ok&&state.allowed===false){toast('Your account is temporarily restricted until '+new Date(state.banUntil).toLocaleString()+'. Please contact the administrator.');await auth.signOut();signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');return}}catch(statusError){console.warn('Account status check failed:',statusError)}
+ try{await s2.profP}catch(e){}
  if(s2.profile&&(s2.profile.status==='suspended'||s2.profile.status==='banned')){toast('Your account is restricted. Please contact the administrator.');try{await auth.signOut()}catch(e){}signedInUser=null;document.getElementById('app-page').classList.add('hidden');document.getElementById('login-page').classList.remove('hidden');return}
  const t=document.getElementById('teacher-nav-item'),tl=document.getElementById('teacher-nav-label'),isT=s2.profile&&s2.profile.role==='teacher';
  if(t)t.style.display=isT?'flex':'none';if(tl)tl.style.display=isT?'block':'none';
