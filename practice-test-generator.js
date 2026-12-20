@@ -33,8 +33,11 @@ async function loadPool(){
  pool=out;
  history={};
  try{
-   const rs=await db.collection('users').doc(signedInUser.uid).collection('results').get();
-   rs.docs.forEach(d=>{
+   const base=db.collection('users').doc(signedInUser.uid);
+   const [attempts,latest]=await Promise.all([base.collection('attempts').get().catch(()=>({docs:[]})),base.collection('results').get()]);
+   const attemptedTests=new Set(attempts.docs.map(d=>d.data().testId));
+   const historyDocs=[...attempts.docs,...latest.docs.filter(d=>!attemptedTests.has(d.data().testId||d.id))];
+   historyDocs.forEach(d=>{
      const h=d.data();
      if(h.generated&&Array.isArray(h.generatedSources)&&Array.isArray(h.generatedAnswers)&&Array.isArray(h.selected)){
        h.generatedSources.forEach((src,i)=>{
