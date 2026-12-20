@@ -739,7 +739,8 @@ async function verifyStudent(request,env){if(!tokenFrom(request))throw new Error
 async function ensureStudentAccess(uid,env){
  let doc=await getDoc("users/"+uid,env);if(!doc)return {allowed:true,profile:{role:"student",status:"active"}};
  const u=doc.data||{},now=new Date();
- if(u.status==="banned"&&timestampMs(u.banUntil)>Date.now())return {allowed:false,profile:u,banUntil:new Date(timestampMs(u.banUntil)).toISOString()};
+ if(!u.role||!u.status){await patchDoc("users/"+uid,{role:u.role||"student",status:u.status||"active",updatedAt:now},env,doc.updateTime);doc=await getDoc("users/"+uid,env)}
+ if(doc.data.status==="banned"&&timestampMs(doc.data.banUntil)>Date.now())return {allowed:false,profile:doc.data,banUntil:new Date(timestampMs(doc.data.banUntil)).toISOString()};
  if(u.status==="banned"){await patchDoc("users/"+uid,{status:"active",banUntil:null,banReason:null,streakCount:0,updatedAt:now},env,doc.updateTime);doc=await getDoc("users/"+uid,env)}
  const last=String(doc.data.lastCompletedDate||""),streak=Number(doc.data.streakCount||0),yesterday=shiftDate(karachiDate(now),-1);
  if(last&&streak>0&&last<yesterday){const until=new Date(now.getTime()+7*86400000);await patchDoc("users/"+uid,{status:"banned",banUntil:until,banReason:"missed_daily_streak",bannedAt:now,updatedAt:now},env,doc.updateTime);return {allowed:false,profile:{...doc.data,status:"banned"},banUntil:until.toISOString()}}
