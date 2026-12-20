@@ -283,11 +283,9 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
 
 <section id="page-chat" class="content page">
   <h1 class="title">Batch Chat</h1><div class="chat-panel"><div class="chat-heading"><span style="background:var(--teal);color:white;padding:6px 9px;border-radius:50%;margin-right:8px">MD</span>MDCAT Batch 2.0</div>
-  <div class="chat-messages" id="chat-messages">
-    <div class="msg"><div class="msg-author">Aftab Ahmed Gorchani</div><div class="msg-bubble">Assalam-o-Alaikum<div class="msg-time">07:46 PM</div></div></div>
-    <div class="msg"><div class="msg-author">Ali Shaheer</div><div class="msg-bubble">Walaikum Assalam<div class="msg-time">01:37 PM</div></div></div>
-    <div class="msg"><div class="msg-author">Ali Shaheer</div><div class="msg-bubble">Where can I see the timetable for my classes?<div class="msg-time">01:40 PM</div></div></div>
-  </div><form class="chat-input" id="chat-form"><input id="chat-text" placeholder="Type a message..." autocomplete="off"><button class="btn" type="submit" style="border-radius:22px;padding:9px 15px"><i class="fa-solid fa-paper-plane"></i></button></form></div>
+  <p class="subtitle" style="padding:10px 16px 0">Messages posted here are shared with signed-in batch members.</p>
+  <div class="chat-messages" id="chat-messages"><div class="empty">No messages yet. Start the conversation.</div></div>
+  <form class="chat-input" id="chat-form"><input id="chat-text" placeholder="Type a message..." autocomplete="off"><button class="btn" type="submit" style="border-radius:22px;padding:9px 15px"><i class="fa-solid fa-paper-plane"></i></button></form></div>
 </section>
 
 <section id="page-admin" class="content page">
@@ -306,10 +304,7 @@ header{height:64px;position:sticky;top:0;z-index:100;background:#fff;border-bott
 <section id="page-doubts" class="content page">
   <h1 class="title">Subject Doubts</h1><button class="btn" onclick="openDoubtForm()" style="margin-bottom:18px">+ Ask a Question</button>
   <div id="doubt-form" class="card hidden"><div class="form-group"><label>Subject</label><select id="doubt-subject" class="field"><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Logical Reasoning</option></select></div><div class="form-group"><label>Question title</label><input id="doubt-title" class="field" placeholder="Enter a short title"></div><div class="form-group"><label>Your question</label><textarea id="doubt-question" class="field" rows="3" placeholder="Write your question here"></textarea></div><button class="btn" onclick="submitDoubt()">Post question</button></div>
-  <div id="doubt-list">
-    <div class="doubt-card"><div class="d-avatar">R</div><div><h4 style="font-size:13px">Rahib Khan <span class="badge-resolved">Resolved</span></h4><div class="d-tags"><span class="tag">Subject: Biology</span><span class="tag">Batch: MDCAT 2.0</span></div><strong style="font-size:12px">Sliding filament theory</strong><div class="d-text">The region of overlapping between actin and myosin filaments — what does region mean here?</div><a href="#" class="link" onclick="event.preventDefault();toast('Discussion preview only.')">View Discussion &gt;</a></div></div>
-    <div class="doubt-card"><div class="d-avatar">A</div><div><h4 style="font-size:13px">Amir Muhammad <span class="badge-resolved">Resolved</span></h4><div class="d-tags"><span class="tag">Subject: Biology</span><span class="tag">Batch: MDCAT 2.0</span></div><strong style="font-size:12px">MCQ word clarification</strong><div class="d-text">A student asked for clarification about a word in a Biology MCQ.</div><a href="#" class="link" onclick="event.preventDefault();toast('Discussion preview only.')">View Discussion &gt;</a></div></div>
-  </div>
+  <div id="doubt-list"><div class="empty"><i class="fa-solid fa-comments"></i><p>No questions have been posted yet. Be the first to ask.</p></div></div>
 </section>
 <section id="page-past-papers" class="content page"><h1 class="title">Past Paper Marathons</h1><div class="empty"><i class="fa-solid fa-file-circle-question"></i><p>No universities or past-paper sets have been added yet.</p></div></section>
 <section id="page-admin-dashboard" class="content page">
@@ -1630,6 +1625,6 @@ if ("serviceWorker" in navigator) {
   <script src="/ai-assistant.js?v=1"></script>
   <script src="/mdcat-ai-tutor.js?v=1"></script>
 <script src="/omr-diagnostics.js?v=1"></script>
-<script src="/practice-test-generator.js?v=1"></script>
+<script src="/practice-test-generator.js?v=1"></script>\n<script src="/ijmatics-social.js?v=1"></script>
 </body>
 </html>
