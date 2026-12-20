@@ -792,7 +792,7 @@ async function studentApi(request,env){
    const test=await getDoc("tests/"+String(body.testId||""),env);if(!test||test.data.published!==true||test.data.secured!==true)return json({error:"Only a published secured test can be shared."},400);
    const shareToken=randomToken(),expiresAt=new Date(Date.now()+30*86400000);
    await putDoc("publicTestShares/"+shareToken,{testId:String(body.testId),active:true,createdAt:new Date(),expiresAt,createdBy:claims.sub,attemptCount:0},env);
-   return json({ok:true,token:shareToken,shareUrl:WORKER_ORIGIN+"/public-test?token="+shareToken,expiresAt:expiresAt.toISOString()});
+   return json({ok:true,token:shareToken,shareUrl:WORKER_ORIGIN+"/public-test?token="+shareToken,expiresAt:null});
   }
   return json({error:"Unsupported action."},400);
  }catch(e){return json({error:e.message||"Request failed.",banUntil:e.banUntil||null},e.status||400)}
