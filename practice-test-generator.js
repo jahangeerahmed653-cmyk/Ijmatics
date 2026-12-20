@@ -1,0 +1,76 @@
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const base=[['Biology',81],['Chemistry',45],['Physics',36],['English',9],['Logical Reasoning',9]];
+const presets={pmdc:[15,70,15],balanced:[40,40,20],beginner:[60,30,10],challenger:[20,40,40]};
+let pool=[],history={};
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function say(v){$('ijg-status').textContent=v;}
+function scaled(total){const sum=base.reduce((n,x)=>n+x[1],0);const a=base.map(x=>({name:x[0],raw:x[1]*total/sum,n:Math.floor(x[1]*total/sum)}));let rem=total-a.reduce((n,x)=>n+x.n,0);a.slice().sort((x,y)=>(y.raw-y.n)-(x.raw-x.n)).slice(0,rem).forEach(x=>x.n++);return a;}
+function renderQuotas(){const total=Number($('ijg-count').value);const rows=scaled(total);$('ijg-quotas').innerHTML=rows.map(x=>'<div class="ijg-quota"><label>'+esc(x.name)+'</label><input type="number" min="0" max="'+total+'" data-quota="'+esc(x.name)+'" value="'+x.n+'"></div>').join('');summary();}
+function quotaValues(){return [...document.querySelectorAll('[data-quota]')].map(x=>({name:x.dataset.quota,count:Math.max(0,Number(x.value)||0)}));}
+function summary(){const total=Number($('ijg-count').value),q=quotaValues(),sum=q.reduce((n,x)=>n+x.count,0),d=['easy','medium','hard'].map(x=>Number($('ijg-'+x).value)||0),dt=d.reduce((a,b)=>a+b,0);$('ijg-difficulty-total').textContent='Difficulty total: '+dt+'%';$('ijg-summary').innerHTML='<b>'+total+' questions</b> · '+(Number($('ijg-duration').value)||0)+' minutes<br>'+q.map(x=>esc(x.name)+': '+x.count).join(' · ')+'<br>Difficulty: '+d.join('% / ')+'%';if(sum!==total)$('ijg-summary').innerHTML+='<p style="color:#c87916">Subject quotas currently total '+sum+'; adjust them to '+total+'.</p>';if(dt!==100)$('ijg-summary').innerHTML+='<p style="color:#c87916">Difficulty percentages must total 100%.</p>';}
+function shuffle(a){const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;}
+function difficulty(q){const v=String(q.difficulty||q.level||'medium').toLowerCase();if(v.includes('easy')||v==='1')return'easy';if(v.includes('hard')||v==='3')return'hard';return'medium';}
+function inScope(subject){const scope=$('ijg-scope').value,s=String(subject||'').toLowerCase();if(scope==='all')return true;if(scope==='science')return ['biology','chemistry','physics'].includes(s);return s===scope;}
+async function loadPool(){
+ if(!window.db||!window.signedInUser)throw new Error('Sign in to Ijmatics before generating a practice test.');
+ say('Loading published question bank…');
+ const snap=await db.collection('tests').where('published','==',true).get();
+ const docs=snap.docs.map(d=>({id:d.id,...d.data()})).filter(t=>inScope(t.subject));
+ const out=[];
+ for(const t of docs){
+   let key=null;
+   try{const kd=await db.collection('testKeys').doc(t.id).get();if(kd.exists)key=kd.data();}catch(e){}
+   if(!key||!Array.isArray(key.answers)||key.answers.length!==(t.questions||[]).length)continue;
+   (t.questions||[]).forEach((q,i)=>{
+     if(!q||!q.question||!Array.isArray(q.options)||q.options.length!==4)return;
+     const answer=Number(key.answers[i]);if(!Number.isInteger(answer)||answer<0||answer>3)return;
+     out.push({id:t.id,subject:t.subject||'Other',chapter:t.chapter||'General',title:t.title||'Practice',question:q.question,options:q.options,answer,explanation:(key.explanations||[])[i]||'',difficulty:difficulty(q),index:i});
+   });
+ }
+ pool=out;
+ history={};
+ try{const rs=await db.collection('users').doc(signedInUser.uid).collection('results').get();rs.docs.forEach(d=>history[d.id]=d.data());}catch(e){}
+ return out;
+}
+function weightedPick(items,count,kind){
+ let arr=items.slice();
+ if($('ijg-skip').checked){arr=arr.filter(q=>{const h=history[q.id];return !(h&&Array.isArray(h.selected)&&Number(h.selected[q.index])===Number(q.answer));});}
+ if($('ijg-missed').checked||$('ijg-weak').checked){arr=arr.map(q=>{const h=history[q.id];const total=Number(h?.total||0),score=Number(h?.score||0);return {...q,_weight:h&&total?1+(1-score/total)*2:1};});}
+ arr=shuffle(arr).sort((a,b)=>(b._weight||1)-(a._weight||1));
+ const byDiff={easy:[],medium:[],hard:[]};arr.forEach(q=>byDiff[q.difficulty].push(q));
+ const pct=[Number($('ijg-easy').value),Number($('ijg-medium').value),Number($('ijg-hard').value)];
+ const desired=pct.map(x=>Math.floor(count*x/100));let rem=count-desired.reduce((a,b)=>a+b,0);for(let i=0;i<rem;i++)desired[i%3]++;
+ const chosen=[];['easy','medium','hard'].forEach((k,i)=>{chosen.push(...byDiff[k].slice(0,desired[i]));});
+ if(chosen.length<count){const used=new Set(chosen.map(q=>q.id+':'+q.index));chosen.push(...arr.filter(q=>!used.has(q.id+':'+q.index)).slice(0,count-chosen.length));}
+ return shuffle(chosen.slice(0,count));
+}
+async function generate(){
+ const count=Number($('ijg-count').value),duration=Math.max(10,Math.min(240,Number($('ijg-duration').value)||180)),quotas=quotaValues(),sum=quotas.reduce((n,x)=>n+x.count,0),dp=['easy','medium','hard'].map(x=>Number($('ijg-'+x).value)||0);
+ if(sum!==count){say('Subject quotas must total '+count+'.');return;}
+ if(dp.reduce((a,b)=>a+b,0)!==100){say('Difficulty percentages must total 100%.');return;}
+ const button=$('ijg-generate');button.disabled=true;
+ try{
+  await loadPool();
+  const questions=[];
+  for(const q of quotas){const candidates=pool.filter(x=>String(x.subject).toLowerCase()===q.name.toLowerCase());const selected=weightedPick(candidates,q.count);if(selected.length<q.count)throw new Error(q.name+' has only '+selected.length+' eligible scored MCQs; '+q.count+' requested. Publish more questions or lower this quota.');questions.push(...selected);}
+  if(questions.length!==count)throw new Error('The question bank could not meet the selected subject quotas.');
+  const test={id:'generated-'+Date.now(),subject:'Mixed Subjects',chapter:'All selected chapters',title:'Ijmatics Adaptive Practice Test',instructions:'Generated from published Ijmatics question banks. This practice attempt is not added to official chapter-test records.',duration,questions:questions.map(q=>({question:q.question,options:q.options})),};
+  const key={answers:questions.map(q=>q.answer),explanations:questions.map(q=>q.explanation)};
+  if(typeof window.s1Open!=='function')throw new Error('The existing test runner is not available on this page.');
+  say('Generated '+count+' questions. Opening your practice test…');
+  window.s1Open({mode:'preview',test,index:0,previewKey:key});
+ }catch(e){console.error(e);say(e.message||'Could not generate practice test.');}
+ finally{button.disabled=false;}
+}
+document.addEventListener('DOMContentLoaded',()=>{
+ if(!$('ijg-count'))return;
+ renderQuotas();
+ $('ijg-count').addEventListener('change',renderQuotas);
+ $('ijg-quotas').addEventListener('input',summary);
+ ['ijg-duration','ijg-easy','ijg-medium','ijg-hard','ijg-scope'].forEach(id=>$(id).addEventListener('input',summary));
+ document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{presets[b.dataset.preset].forEach((v,i)=>$('ijg-'+['easy','medium','hard'][i]).value=v);summary();}));
+ $('ijg-generate').addEventListener('click',generate);
+});
+})();
