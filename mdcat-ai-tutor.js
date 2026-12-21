@@ -10,20 +10,20 @@ root.innerHTML=`
 <style>
 #ijm-tutor-card{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
 #ijm-tutor-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:14px;border-bottom:1px solid var(--border)}
-#ijm-tutor-toolbar label{display:block;font-size:11px;font-weight:700;color:#526168;margin-bottom:5px}
-#ijm-tutor-toolbar select,#ijm-tutor-toolbar input,#ijm-tutor-notes{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#263238;font:inherit;font-size:12px;min-width:0}
-#ijm-tutor-chat{height:390px;overflow:auto;padding:15px;display:flex;flex-direction:column;gap:11px;background:#fbfdfd}
-.ijm-tutor-msg{max-width:88%;padding:11px 13px;border-radius:11px;background:#eef2f3;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+#ijm-tutor-toolbar label{display:block;font-size:13px;font-weight:700;color:#526168;margin-bottom:6px}
+#ijm-tutor-toolbar select,#ijm-tutor-toolbar input,#ijm-tutor-notes{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#263238;font:inherit;font-size:14px;min-width:0}
+ #ijm-tutor-chat{height:50vh;min-height:380px;max-height:620px;overflow:auto;padding:15px;display:flex;flex-direction:column;gap:11px;background:#fbfdfd}
+.ijm-tutor-msg{max-width:88%;padding:13px 15px;border-radius:11px;background:#eef2f3;font-size:16px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 .ijm-tutor-msg.user{align-self:flex-end;background:#e0f2f1}.ijm-tutor-msg.ai{align-self:flex-start}
-.ijm-tutor-msg b{display:block;font-size:10px;color:var(--teal);margin-bottom:4px}
+.ijm-tutor-msg b{display:block;font-size:12px;color:var(--teal);margin-bottom:5px}
 #ijm-tutor-compose{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border)}
-#ijm-tutor-input{flex:1;min-width:0;min-height:45px;max-height:130px;resize:vertical;padding:11px;border:1px solid var(--border);border-radius:9px;font:inherit;font-size:13px}
+#ijm-tutor-input{flex:1;min-width:0;min-height:45px;max-height:130px;resize:vertical;padding:11px;border:1px solid var(--border);border-radius:9px;font:inherit;font-size:15px}
 #ijm-tutor-actions{display:flex;gap:7px;flex-wrap:wrap;padding:0 12px 12px}
 #ijm-tutor-status{font-size:11px;color:var(--muted);padding:0 14px 12px}
 #ijm-tutor-usage{margin-left:auto;color:var(--teal);font-weight:700}
 #ijm-tutor-notes{min-height:90px;resize:vertical}
 .ijm-tutor-note-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-@media(max-width:600px){#ijm-tutor-toolbar{grid-template-columns:1fr 1fr}#ijm-tutor-chat{height:48vh}.ijm-tutor-msg{max-width:96%}}
+@media(max-width:600px){#ijm-tutor-toolbar{grid-template-columns:1fr 1fr}#ijm-tutor-chat{height:50vh;min-height:340px;max-height:560px}.ijm-tutor-msg{max-width:96%;font-size:15px}}
 </style>
 <div id="ijm-tutor-card">
 <div id="ijm-tutor-toolbar">
