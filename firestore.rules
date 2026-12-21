@@ -231,7 +231,7 @@ service cloud.firestore {
           && request.resource.data.watchedSeconds is number
           && request.resource.data.percent is number
           && request.resource.data.status in ['not_started','in_progress','completed']
-          && request.resource.data.keys().hasOnly(['materialId','title','subject','chapter','url','videoId','positionSeconds','durationSeconds','watchedSeconds','percent','status','updatedAt']);
+          && request.resource.data.keys().hasOnly(['materialId','title','subject','chapter','url','videoId','positionSeconds','durationSeconds','watchedSeconds','percent','status','lastWatchedAt','updatedAt','bookmarks','revisionNeeded','revisionUpdatedAt']);
         allow delete: if isOwner(userId) || isAdmin();
       }
       match /lectureDaily/{dayId} {
