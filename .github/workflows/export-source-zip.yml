@@ -1,0 +1,30 @@
+name: Export complete Ijmatics source ZIP
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out complete repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Create source ZIP
+        run: |
+          zip -r Ijmatics-main-source.zip . -x ".git/*" ".github/*"
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ijmatics-main-source
+          path: Ijmatics-main-source.zip
+          if-no-files-found: error
+          retention-days: 7
