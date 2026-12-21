@@ -234,6 +234,16 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['materialId','title','subject','chapter','url','videoId','positionSeconds','durationSeconds','watchedSeconds','percent','status','updatedAt']);
         allow delete: if isOwner(userId) || isAdmin();
       }
+      match /lectureDaily/{dayId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create, update: if isOwner(userId)
+          && request.resource.data.date == dayId
+          && request.resource.data.date is string
+          && request.resource.data.watchedSeconds is number
+          && request.resource.data.watchedSeconds >= 0
+          && request.resource.data.keys().hasOnly(['date','watchedSeconds','updatedAt']);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
       match /challengeResults/{challengeId} {
         allow get, list: if isAdmin() || isOwner(userId);
         allow create: if isOwner(userId)
